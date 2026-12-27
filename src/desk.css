@@ -1,0 +1,264 @@
+#records { height: 42px; gap: 7px; font-size: 13px; padding: 0 14px }
+#records i { color: var(--mint) }
+#processor { padding: 0 8px; font: 600 11px var(--numeric); letter-spacing: .05em; color: #b7cbde; min-height: 26px; gap: 5px; background: #0317268c; border: 1px solid var(--line) }
+#processor:hover { color: var(--mint); border-color: #6ff6d888 }
+#processor svg { width: 14px }
+#backups button { border: 1px solid var(--line); width: 100%; border-radius: 10px; margin-bottom: 5px; display: flex; justify-content: space-between; font-size: 13px }
+#backups small { color: var(--muted) }
+#inspector .buttons { margin: 0 0 15px }
+#inspector .buttons button { color: var(--mint); padding: 0 7px }
+#inspector .profile { margin-bottom: 10px }
+#inspector .row { margin: 8px 0 }
+#inspector hr { margin: 13px 0 }
+#desk {
+  --pad: clamp(18px, 2.2vw, 34px);
+  --soft: #96b1c3;
+  color: #eaf7ff;
+  font-variant-numeric: tabular-nums;
+  width: min(970px, 93vw);
+  height: min(820px, 91dvh);
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  border: 1px solid #a9e9ff36;
+  border-radius: 26px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 72% -24%, #174153 0%, transparent 64%), #061b2bfa;
+  box-shadow: 0 27px 110px #000a15cc, inset 0 1px 0 #d5faff0a;
+  padding: 0;
+}
+#desk[open] { display: flex; flex-direction: column }
+#desk::backdrop { background: #000e1b77; backdrop-filter: blur(6px) saturate(80%) }
+#desk h3 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .03em }
+.desk-head, .desk-title, .desk-actions, .desk-nav, .tabs, .section-head, .pager, .specimen, .net-head, .net-key, .tree-caption, .relatives { display: flex; align-items: center }
+.desk-head, .desk-nav { justify-content: space-between; padding: 0 var(--pad); flex: 0 0 auto }
+.desk-head { padding-top: 16px; padding-bottom: 11px }
+.desk-title { gap: 11px }
+.desk-title strong { font-size: 20px; font-weight: 600; letter-spacing: .055em }
+.desk-title i { color: var(--mint) }
+.desk-title svg { width: 23px; height: 23px }
+.desk-title small { color: var(--soft); padding: 1px 10px; border-left: 1px solid #d2ffff35; font-size: 13px }
+.desk-actions { gap: 8px }
+#desk-clock { letter-spacing: .05em; font-size: 15px; color: var(--mint); margin-right: 5px }
+#desk-pause, #desk-speed { width: 34px; height: 34px; min-height: 34px; background: #d8f7ff09; border: 1px solid var(--line); padding: 0; font-size: 13px }
+#desk-pause svg { width: 16px }
+#desk-pause:hover, #desk-speed:hover { color: var(--mint); background: #d8f7ff22 }
+#desk-close { margin-right: -10px; width: 36px; height: 36px }
+.desk-actions .divider { margin: 0 3px 0 8px }
+#desk-close:focus:not(:focus-visible) { outline: none }
+.desk-nav { position: relative; border-bottom: 1px solid var(--line) }
+.tabs { gap: 24px }
+.tabs button { height: 46px; padding: 0 4px; border-radius: 0; font-weight: 500; color: #a5bdcc; border-bottom: 2px solid transparent }
+.tabs button:hover { color: #eefaff; background: transparent }
+.tabs svg { width: 18px }
+.tabs button[aria-pressed=true] { color: var(--mint); background: transparent; border-color: var(--mint) }
+.report { position: relative }
+#report { color: var(--soft); font-size: 13px; padding: 0 8px }
+#report svg { width: 17px }
+#exports { position: absolute; z-index: 2; top: 100%; right: 0; background: #0d293d; padding: 5px; border-radius: 14px; box-shadow: 0 10px 18px #000e1d65; border: 1px solid var(--line) }
+#exports button { width: 100%; border-radius: 10px; padding: 0 20px }
+.legacy-note { font-size: 12px; padding: 6px var(--pad); background: #ffc87512; color: #ffdaa3 }
+.desk-scroll, #people, .relatives { overflow: auto; scrollbar-width: thin; scrollbar-color: #3c6274 transparent; overscroll-behavior: contain }
+.desk-scroll { flex: 1; padding: 20px var(--pad) 24px }
+#desk select {
+  font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 9px;
+  padding: 7px 22px 7px 10px; color: #d5eaf6; cursor: pointer;
+  appearance: none; background: linear-gradient(45deg, transparent 50%, #94acb9 50%) calc(100% - 11px) center/4px 4px no-repeat,
+    linear-gradient(135deg, #94acb9 50%, transparent 50%) calc(100% - 7px) center/4px 4px no-repeat, #0b2436;
+}
+#desk select:hover { border-color: #7fbece80 }
+#desk select:focus-visible { outline: 1px solid var(--mint) }
+.desk-numbers, .family-numbers, .gene-table { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); align-items: flex-start; text-align: center; color: var(--soft); font-size: 13px }
+.desk-numbers > * + *, .family-numbers > * + *, .gene-table > * + * { border-left: 1px solid var(--line) }
+.desk-numbers b, .family-numbers b, .gene-table b { display: block; color: #edfaff; font: 600 25px/1.32 var(--numeric); margin-top: 3px }
+.desk-numbers > :first-child b { color: var(--mint) }
+.plot-box { background: #03172599; border: 1px solid #a9e9ff1f; border-radius: 18px; margin: 18px 0 15px; padding: 12px 14px 10px }
+.section-head { margin-bottom: 9px; gap: 14px }
+.section-head > :last-child { margin-left: auto }
+.section-head span, .pager { color: var(--soft); font-size: 12px }
+#trend { width: 100%; height: clamp(138px, 22vh, 220px); cursor: crosshair; display: block }
+#plot-value { color: var(--mint); font-size: 13px }
+#events > * { text-align: left; width: 100%; display: grid; grid-template-columns: 82px 54px minmax(0,1fr) 14px; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 0; white-space: initial; border-bottom: 1px solid #9de9ff16; font-size: 13px; color: #cde3ee }
+#events time { color: var(--soft); letter-spacing: .04em }
+#events b { font-size: 12px; font-weight: 500; color: var(--mint) }
+#events .kind-death, #events .kind-lost, #events .kind-extinct, #events .kind-lineage { color: #ff9991 }
+#founder-list { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; color: var(--soft); font-size: 12px }
+#founder-list button { color: #dbf6ff; padding: 4px 9px; gap: 6px; border: 1px solid var(--line); border-radius: 9px; min-height: 29px; font-size: 12px }
+#founder-list button b { color: var(--c); font-weight: 500 }
+#events .kind-generation { color: #ccacff }
+#events .kind-feed, #events .kind-mutation, #events .kind-light { color: #ffd381 }
+#events em { font-style: normal; color: #8baec0; font-size: 18px; line-height: 1 }
+.pager { margin-top: 13px; justify-content: center; gap: 12px }
+.pager button { color: #cbe0ea }
+#desk .empty, #empty-person { display: block; color: var(--soft); text-align: center; padding: 22px 0; border: none }
+#individual { display: flex; min-height: 0; flex: 1 }
+.directory { width: 192px; border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 18px 13px 8px; flex-shrink: 0; background: #02111d33 }
+#lookup { display: flex; align-items: center; border-radius: 10px; background: #041622; padding-left: 10px; border: 1px solid var(--line); font-size: 13px; margin-bottom: 8px }
+#lookup .icon { width: 32px; height: 32px; min-height: 32px; color: var(--soft) }
+#lookup svg { width: 16px }
+#lookup input { min-width: 0; width: 100%; height: 28px; color: white }
+#lookup input::placeholder { color: #89a7bb }
+#people { margin-top: 12px; flex: 1 }
+#people button { width: 100%; padding: 0 10px; justify-content: flex-start; border-radius: 10px; height: clamp(36px, 5.2vh, 48px); color: #baccdc; font: 14px var(--numeric) }
+#people button[aria-pressed=true] { color: var(--mint) }
+#people button b { font-weight: 500 }
+#people button span { color: var(--soft); font-size: 12px; margin-left: auto }
+.dot { width: 7px; height: 7px; border: 1.5px solid var(--c); background: var(--c); border-radius: 50%; flex-shrink: 0 }
+.dot.gone { background: transparent }
+#directory-pager { margin: 4px 0 0; gap: 2px; justify-content: space-between }
+#directory-pager button { font-size: 20px; width: 34px; height: 34px }
+#detail { padding-top: 12px; min-width: 0 }
+.specimen { gap: 13px; border-bottom: 1px solid var(--line); margin-bottom: 16px; padding-bottom: 11px }
+.specimen .muted { font-size: 12px; display: block; margin-top: 4px }
+#avatar { width: 92px; height: 62px; mask-image: radial-gradient(ellipse closest-side, #000 82%, #0000 122%) }
+#locate, #replay-life, #replay-world { border: 1px solid var(--line); color: #cfe6f1; font-size: 13px; gap: 5px; padding: 0 11px; min-height: 34px }
+#replay-life, #replay-life[hidden] + #locate { margin-left: auto }
+#replay-life svg, #replay-world svg { width: 14px; color: var(--mint) }
+#replay-world { min-height: 30px; font-size: 12px }
+#locate svg { width: 16px }
+.family-numbers b, .gene-table b { font-size: 19px }
+.tree-diagram { padding: 16px; margin: 17px 0 7px; border: 1px solid var(--line); background: radial-gradient(ellipse, #14354b70, transparent), #03142299; border-radius: 18px }
+.relatives { justify-content: center; flex-wrap: wrap; gap: 5px; max-height: 108px; color: var(--soft); font-size: 13px }
+.relatives button { border-radius: 10px; padding: 0 12px; height: 32px; min-height: 32px; border: 1px solid var(--line); gap: 7px; color: #cce1ea; background: #102a3d }
+.ancestors .branch + .branch::before { content: '›'; color: #81a1b5 }
+.relatives button:hover { color: var(--mint); border-color: var(--mint) }
+.focus-life { background: #0e2a3b; position: relative; margin: 22px auto; width: max-content; min-width: 126px; display: flex; justify-content: center; align-items: center; gap: 10px; color: var(--c); font: 600 17px var(--numeric); border-radius: 12px; border: 1px solid var(--c); padding: 9px 14px }
+.focus-life small { color: #bed6e4; font-size: 12px; font-weight: 400 }
+.focus-life::before, .focus-life::after { content: ''; position: absolute; left: 50%; height: 22px; width: 1px; background: #a3c0da7a }
+.focus-life::before { bottom: 100% }
+.focus-life::after { top: 100% }
+.tree-caption { justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--soft) }
+#traits { margin-top: 19px }
+.gene-table { padding: 9px 0 }
+.gene-table small { display: block; color: var(--soft); margin-top: 3px }
+.gene-table .up { color: var(--mint) }
+.gene-table .down { color: #ff9c98 }
+#ancestry { margin-top: 15px; border-top: 1px solid var(--line); padding-top: 12px }
+#gene-path { display: block; width: 100%; height: 91px; cursor: crosshair }
+#gene-reading { font-size: 12px; color: #b6d7e9 }
+.net-head { justify-content: space-between; flex-wrap: wrap; gap: 6px }
+#net-backend { font-size: 12px; color: var(--soft) }
+#experiment { color: var(--mint); font-size: 12px; border: 1px solid #70efdb4d; border-radius: 10px; min-height: 31px; gap: 6px; padding: 0 10px }
+#experiment svg { width: 16px }
+#experiment-view { margin-top: 13px }
+#trial-plots canvas { display: block; width: 100%; height: clamp(96px, 14vh, 140px); cursor: crosshair; touch-action: pan-y }
+#trial-plots .section-head { margin: 5px 0 6px; color: #cce1ee; font-size: 13px }
+#trial-plots .section-head span { color: var(--mint) }
+.heat-key { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #aad1dc; justify-content: center; margin: 7px 0 }
+.heat-key i { width: 130px; height: 6px; background: linear-gradient(to right, #ff917b, #0f2439, #40e7d3); border-radius: 6px }
+#brain-plot { width: 100%; height: clamp(280px, 35vh, 352px); display: block; margin: 12px 0 3px; cursor: pointer; touch-action: pan-y }
+.net-key { justify-content: center; gap: 16px; color: var(--soft); font-size: 12px }
+.net-key small { font-size: inherit }
+.net-key span::before { content: ''; display: inline-block; width: 13px; height: 2px; margin: 0 6px 4px 0; background: var(--mint) }
+.net-key span + span::before { background: #ff9c98 }
+#neuron { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px }
+.weight-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(116px,1fr)); gap: 6px 10px; font-size: 12px }
+.weight-list span { display: flex; align-items: center; justify-content: space-between; background: #94e4ff0a; color: #abc6d8; border-radius: 7px; padding: 4px 7px }
+.weight-list b { font-weight: 500 }
+#desk-message { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); padding: 9px 20px; background: #14374b; box-shadow: 0 4px 24px #0006; border-radius: 22px; width: max-content; max-width: 92% }
+@media (max-width: 1120px) {
+  #records { width: 42px; padding: 0 }
+  #records span { display: none }
+  .brand #world-name { max-width: 125px; overflow: hidden; text-overflow: ellipsis }
+}
+@media (max-width: 940px) {
+  #desk { --pad: 19px }
+  #records { width: 38px; height: 38px }
+  #processor { padding: 0 6px }
+  #processor svg { display: none }
+  .directory { width: 151px; padding: 12px 8px }
+  #people button { font-size: 13px; gap: 6px; padding: 0 6px }
+  .gene-table b { font-size: 16px }
+}
+@media (min-width: 701px) and (max-width: 786px) {
+  #hud nav [data-open="stats"] { display: none }
+  .clock #processor { display: none }
+}
+@media (max-width: 700px) {
+  #desk { width: 100vw; height: 100dvh; border: 0; border-radius: 0; --pad: 15px }
+  .desk-head { padding-top: max(9px, env(safe-area-inset-top)); padding-bottom: 0 }
+  .desk-title { gap: 7px }
+  .desk-title strong { font-size: 17px }
+  .desk-title small, .desk-actions .divider, #report span, .tabs svg { display: none }
+  .desk-actions, .tabs { gap: 5px }
+  #desk-clock { font-size: 13px; margin: 0 }
+  #desk-close { margin-right: -5px }
+  .tabs button { font-size: 14px; padding: 0 6px }
+  #report { padding: 0 4px }
+  .desk-numbers { font-size: 12px }
+  .desk-numbers b { font-size: 19px }
+  .plot-box { padding: 10px 7px }
+  #plot-value { font-size: 12px; line-height: 16px }
+  .section-head { gap: 7px }
+  #desk select { font-size: 12px; padding-left: 6px; padding-right: 19px }
+  #events > * { grid-template-columns: 58px 38px 1fr 10px; padding: 9px 0; gap: 5px; font-size: 12px }
+  #individual { flex-direction: column }
+  .directory { display: grid; width: 100%; border: 0; border-bottom: 1px solid var(--line); grid-template-columns: 1fr auto auto; gap: 6px; padding: 10px var(--pad) }
+  #lookup { padding-left: 6px; margin: 0; min-width: 0 }
+  #lookup input { font-size: 12px }
+  #people { display: flex; flex-wrap: nowrap; gap: 4px; grid-row: 2; grid-column: 1 / -1; margin: 0; scrollbar-width: none }
+  #people button { padding: 0 8px; width: auto; flex-shrink: 0; height: 30px; min-height: 30px }
+  #people .empty { padding: 6px }
+  #directory-pager { margin: 0; font-size: 11px }
+  #directory-pager button { padding: 0; width: 24px }
+  #detail { padding-top: 7px }
+  #avatar { width: 66px; height: 44px }
+  .specimen { gap: 6px; margin: 0 0 12px; padding: 5px 0 10px }
+  .specimen .muted { font-size: 11px }
+  #desk h3 { font-size: 14px }
+  #ancestry .section-head { flex-wrap: wrap }
+  #locate, #replay-life { font-size: 12px; min-height: 32px; padding: 0 9px }
+  #event-count { display: none }
+  #replay-world { padding: 0 8px }
+  #locate svg { display: none }
+  .family-numbers, .gene-table { font-size: 12px }
+  .tree-diagram { padding: 12px 6px }
+  .tree-caption { font-size: 11px }
+  .relatives button { padding: 0 8px }
+  .gene-table { grid-template-columns: 1fr 1fr; row-gap: 15px }
+  .gene-table > :nth-child(3) { border: none }
+  .net-key { gap: 7px; font-size: 11px }
+  #brain-plot { height: 290px }
+  #net-backend { font-size: 11px }
+  #experiment { font-size: 11px; padding: 0 6px }
+  #experiment svg { display: none }
+  .weight-list { grid-template-columns: 1fr 1fr }
+}
+@media (max-width: 390px) {
+  #desk { --pad: 11px }
+  .tabs, .desk-actions { gap: 2px }
+  #desk .tabs button { font-size: 13px; padding: 0 4px }
+  #desk-clock { font-size: 12px }
+  .desk-title svg, #processor { display: none }
+  #plot-value { text-align: center }
+  .net-key small { display: none }
+  #hud nav { gap: 3px }
+  #hud nav button { width: 35px; height: 35px; min-height: 35px }
+  .brand img { width: 34px; height: 34px }
+}
+@media (max-width: 350px) {
+  .brand { gap: 2px }
+  #hud nav [data-open="stats"] { display: none }
+  #hud .metrics { min-width: 0; font-size: 11px; gap: 6px }
+  .metrics span { gap: 4px }
+  #desk .desk-numbers { font-size: 11px }
+  #avatar { display: none }
+}
+@media (min-width: 701px) and (max-height: 880px) {
+  #detail { padding-top: 10px; padding-bottom: 12px }
+  .specimen { margin-bottom: 10px; padding-bottom: 5px }
+  #avatar { width: 80px; height: 54px }
+  .tree-diagram { padding: 11px; margin: 10px 0 6px }
+  .focus-life { margin: 14px auto; padding: 7px 12px }
+  .focus-life::before, .focus-life::after { height: 14px }
+  #traits { margin-top: 9px }
+  .gene-table { padding: 4px 0 }
+  #ancestry { margin-top: 8px; padding-top: 7px }
+  #gene-path { height: 84px }
+  #neuron { margin-top: 9px; padding-top: 9px }
+}
+@media (max-height: 560px) {
+  #desk { height: 100dvh; width: 100vw; border-radius: 0; border: none }
+  .desk-head { padding: 5px var(--pad) 0 }
+  .tabs button { height: 36px }
+}

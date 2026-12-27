@@ -1,0 +1,94 @@
+#inspector #see-body { margin: 0 0 7px; min-height: 34px; color: var(--mint); border: 1px solid var(--line); font-size: 13px }
+#events .kind-morph { color: #7edcff }
+#archive #sample { margin-top: 12px; color: var(--mint); background: #54ffd80a }
+#archive #sample:hover { background: #54ffd81a }
+#archive .resources { display: flex; justify-content: space-between; gap: 7px; flex-wrap: wrap; margin-top: 9px }
+#archive .resources a { color: #a9d5e3; font-size: 12px; text-underline-offset: 4px; text-decoration-color: #87c3cc65 }
+#archive .resources a:hover { color: var(--mint) }
+#body-view { font-size: 13px; color: #dbf2fb }
+.anatomy-head, .motors-head, #joint-list, .muscle-bars { display: flex; align-items: center; gap: 10px }
+.anatomy-head { margin-bottom: 10px }
+.anatomy-head b, .motors-head b { font-size: 15px; font-weight: 600 }
+#body-meta, #motor-state { color: var(--soft); font-size: 12px }
+#body-meta { margin-right: auto }
+.anatomy-head button, #joint-list button {
+  color: #bcd9e7; font-size: 12px; border: 1px solid var(--line); min-height: 30px; padding: 0 11px; border-radius: 9px; gap: 6px;
+}
+.anatomy-head svg { width: 16px; height: 16px }
+#trial, .anatomy-head button[aria-pressed=true], #joint-list button[aria-pressed=true] { border-color: #65f9cf63; color: var(--mint); background: #5de8e310 }
+.anatomy-stage, #course-stage {
+  background: linear-gradient(#97f7ff08 1px, transparent 1px) center / 24px 24px,
+    linear-gradient(90deg, #97f7ff08 1px, transparent 1px) center / 24px 24px,
+    radial-gradient(ellipse at 50% 40%, #143c51a6, transparent 74%), #031522;
+  border-radius: 16px; border: 1px solid #a9e9ff24;
+}
+#skeleton, #courses, #course-pose { display: block; width: 100%; height: clamp(158px,22.5vh,215px); touch-action: pan-y }
+#skeleton { cursor: crosshair }
+#joint-list { justify-content: center; flex-direction: row-reverse; padding: 0 6px 10px; gap: 6px }
+#joint-list button { min-width: 0; width: min(49px,12%); min-height: 27px; font: 600 12px var(--numeric) }
+.muscle-bars { margin: 14px 0; gap: 19px }
+.muscle-bars div { flex: 1; color: #b4cfdc; --muscle: #64f6d4 }
+.muscle-bars div:last-child { --muscle: #ff918d }
+.muscle-bars b { font-weight: 500; float: right; color: var(--muscle) }
+.muscle-bars strong { width: 82px; text-align: center; background: #d7ffff0a; padding: 7px 0; border-radius: 9px; font: 600 14px var(--numeric) }
+.muscle-bars i, .muscle-bars em { display: block; border-radius: 4px; height: 5px }
+.muscle-bars i { background: #e0ffff13; margin-top: 6px }
+.muscle-bars em { background: var(--muscle); box-shadow: 0 0 9px color-mix(in srgb, var(--muscle), transparent 58%) }
+.bio-props { display: grid; grid-template-columns: repeat(6,1fr); padding: 10px 0; border-block: 1px solid var(--line); color: var(--soft); font-size: 12px; text-align: center }
+.bio-props div + div { border-left: 1px solid var(--line) }
+.bio-props b { display: block; margin-top: 2px; font: 500 16px var(--numeric); color: #effaff }
+.motors-head { justify-content: space-between; margin: 14px 0 8px }
+#motor-grid { display: grid; grid-template-columns: 36px repeat(7, 1fr); text-align: center; gap: 4px; font-size: 12px }
+#motor-grid b { align-self: center; font-weight: 400; color: var(--soft) }
+#motor-grid span { background: #9fcdea0b; padding: 5px 0; border-radius: 6px; font: 13px var(--numeric) }
+#swim-lab .section-head { margin: 0 0 8px }
+#course-stage { display: grid; grid-template-columns: minmax(0, 43%) minmax(0, 1fr) }
+#course-stage > div { position: relative; border-right: 1px solid var(--line) }
+#course-label { position: absolute; left: 10px; top: 7px; font-size: 12px }
+.course-controls { display: flex; align-items: center; gap: 12px; margin-top: 8px }
+#course-toggle { font-size: 12px; color: var(--mint); border: 1px solid var(--line); min-height: 29px; padding: 0 12px }
+#course-time { flex: 1; min-width: 0; margin: 0 }
+#course-value { color: #c4e5f5; font: 13px var(--numeric); min-width: 44px; text-align: right }
+#trial-rows { margin-top: 7px; color: var(--soft); font-size: 12px }
+#trial-rows > * { display: grid; width: 100%; grid-template-columns: 1.35fr 1fr .8fr 1fr .8fr; align-items: center; text-align: right; padding: 4px 11px; gap: 5px; border-radius: 8px; min-height: 28px }
+#trial-rows > button { font-size: 13px; color: #d7ecf5; min-height: 30px }
+#trial-rows button[aria-pressed=true] { background: #85bbc91c; outline: 1px solid var(--tone) }
+#trial-rows span:first-child { text-align: left; color: var(--tone) }
+#trial-rows button span:first-child::before { content: ''; display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin: 0 7px 3px 0; background: currentColor }
+#trial-caveat { color: var(--soft); font-size: 12px; margin: 9px 0; line-height: 1.65 }
+.gene-table { row-gap: 14px }
+.gene-table > :nth-child(4n + 1) { border: none }
+@media (max-width: 780px) {
+  .tabs { gap: 9px }
+  .tabs button { padding: 0 4px }
+}
+@media (max-width: 700px) {
+  .tabs { gap: clamp(0px, calc(8vw - 26px), 8px) }
+  .tabs button { font-size: 13px; padding: 0 4px }
+  .gene-table > :nth-child(odd) { border: none }
+  .anatomy-head { flex-wrap: wrap; column-gap: 6px; row-gap: 4px }
+  #body-meta { order: 4; width: 100% }
+  .anatomy-head b { margin-right: auto }
+  .anatomy-head button { padding: 0 8px }
+  .anatomy-head svg { display: none }
+  .anatomy-head b, .motors-head b { font-size: 13px }
+  #skeleton, #courses, #course-pose { height: clamp(125px, 19vh, 175px) }
+  #course-label { left: 7px; top: 6px; font-size: 11px }
+  .muscle-bars { margin: 10px 0; gap: 8px; font-size: 12px }
+  .muscle-bars strong { width: 68px; font-size: 12px }
+  .bio-props b { font-size: 14px }
+  .bio-props { padding: 7px 0 }
+  .motors-head { margin: 10px 0 7px }
+  #motor-grid { font-size: 11px; grid-template-columns: 24px repeat(7,1fr); gap: 2px }
+  #motor-grid span { font-size: 11px }
+  #trial-rows > *, #trial-rows > button { font-size: 12px; padding: 4px 3px; gap: 3px }
+  #trial-rows button span:first-child::before { width: 6px; margin-right: 4px }
+  #trial-rows > * { grid-template-columns: 1.4fr 1fr .72fr .88fr .78fr }
+}
+@media (max-width: 360px) {
+  #desk .tabs button { padding: 0 3px; font-size: 12px }
+  #trial-rows span:nth-child(4) { display: none }
+  #trial-rows > * { grid-template-columns: 1.45fr 1fr .85fr .85fr }
+  #motor-grid b, #motor-grid span { font-size: 10px }
+  #motor-state { font-size: 11px }
+}

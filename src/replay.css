@@ -1,0 +1,61 @@
+#replay {
+  color: #f0f9ff;
+  width: min(980px, 94vw);
+  height: min(790px, 93dvh);
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  border-radius: 24px;
+  border: 1px solid #b5ecff4a;
+  background: #071e2e;
+  box-shadow: 0 28px 100px #00091bcc;
+  padding: 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+#replay[open] { display: flex; flex-direction: column }
+#replay::backdrop { background: #000c1aa1; backdrop-filter: blur(9px) }
+.film-head, .film-time, .film-buttons { display: flex; align-items: center; gap: 14px }
+.film-head { padding: 13px 19px 13px 28px }
+.film-head h3 { font-weight: 600; font-size: 18px; margin: 0; letter-spacing: .03em }
+#film-save { margin-left: auto; padding: 0 11px; font-size: 13px; color: var(--mint) }
+#film-save svg, #film-follow svg, #film-restart svg { width: 17px }
+#film-tip, #film-stats { font-size: 12px; color: var(--muted) }
+.film-scene { min-height: 0; flex: 1; position: relative }
+#film, #film-loading { display: block; position: absolute; width: 100%; height: 100%; inset: 0 }
+#film-loading { background: #061929e0; display: grid; place-items: center; text-align: center; color: var(--mint); padding: 16px }
+#film-focus { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); border-radius: 16px; padding: 6px 16px; font-size: 13px; width: max-content; max-width: 96%; text-align: center }
+#film-focus:empty { display: none }
+.film-controls { padding: 12px 28px 16px }
+.film-time { justify-content: space-between; font-size: 14px; letter-spacing: .025em }
+#film-time { color: var(--mint) }
+#film-progress { margin: 8px 0 }
+.film-buttons { justify-content: center; gap: 8px }
+.film-buttons button { background: #e3f8ff09; padding: 0 17px; font-size: 13px }
+.film-buttons button[aria-pressed=true] { color: var(--mint); background: #42ebbf19 }
+.film-buttons button:hover { background: #bcdef51c }
+#film-play { background: var(--mint); color: #063340; border-radius: 50%; padding: 0 }
+#film-speed { min-width: 64px }
+@media (max-width: 570px) {
+  .specimen { display: grid; grid-template-columns: auto 1fr auto; column-gap: 10px }
+  .specimen > :nth-child(2) { grid-row: 1 / span 2; grid-column: 2; min-width: 0 }
+  .specimen #avatar { grid-row: 1 / span 2; grid-column: 1 }
+  #replay-life, #locate { grid-column: 3; justify-self: end; gap: 3px; padding: 0 7px }
+  #replay-life svg, #locate svg { width: 15px }
+  #replay { width: 100vw; height: 100dvh; border: none; border-radius: 0 }
+  .film-head { padding: 8px 12px; gap: 6px }
+  .film-head h3 { font-size: 16px }
+  #film-tip { display: none }
+  #film-save { padding: 0 5px }
+  #film-focus { font-size: 12px; padding: 7px 10px }
+  .film-time { gap: 6px; font-size: 12px }
+  #film-stats { text-align: center; font-size: 11px }
+  .film-controls { padding: 9px 12px max(12px, env(safe-area-inset-bottom)) }
+  .film-buttons button { padding: 0 12px }
+}
+@media (max-height: 540px) {
+  #replay { width: 100vw; height: 100dvh; border-radius: 0 }
+  .film-head { padding: 0 12px }
+  .film-controls { padding: 5px 16px }
+  #film-progress { margin: 2px 0 }
+}

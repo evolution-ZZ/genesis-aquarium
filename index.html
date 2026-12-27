@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#041822" />
+  <meta name="description" content="观察 50 只电子生物靠神经网络和肌肉游动、觅食、繁衍。追踪族谱，回看祖先，交换身体和神经做一次试游。" />
+  <title>创生 Genesis · 电子生态缸 V0.3</title>
+  <link rel="icon" type="image/svg+xml" href="./src/logo.svg?inline" />
+  <link rel="stylesheet" href="./src/style.css" />
+  <link rel="stylesheet" href="./src/desk.css" />
+  <link rel="stylesheet" href="./src/replay.css" />
+  <link rel="stylesheet" href="./src/body.css" />
+</head>
+<body>
+  <canvas id="ocean" aria-label="二维生态缸，点击生物查看个体，滚轮缩放，拖动平移">请在支持 Canvas 的浏览器中打开。</canvas>
+  <div id="hud">
+    <header>
+      <div class="brand">
+        <img src="./src/logo.svg?inline" width="46" height="46" alt="" />
+        <h1>创生<small>GENESIS 0.3</small></h1>
+        <i class="divider"></i>
+        <button id="world" data-open="archive" title="世界管理与存档" aria-label="世界管理与存档"><span id="world-name">初生海域</span><i data-icon="down"></i></button>
+      </div>
+      <button class="metrics glass" data-open="stats" title="查看种群统计">
+        <span><i data-icon="fish"></i>生物<b id="population">—</b></span><i class="divider"></i>
+        <span><i data-icon="food"></i>食物<b id="food">—</b></span><i class="divider"></i>
+        <span><i data-icon="dna"></i>最高世代<b id="generation">—</b></span>
+      </button>
+      <nav>
+        <button class="glass" id="records" aria-label="演化档案" title="演化历史、族谱、身体与神经网络 (E)"><i data-icon="history"></i><span>演化档案</span></button>
+        <button class="glass icon" data-open="stats" title="种群统计" aria-label="种群统计"><i data-icon="stats"></i></button>
+        <button class="glass icon" data-open="settings" title="环境设置" aria-label="环境设置"><i data-icon="settings"></i></button>
+        <button class="glass icon" id="full" title="全屏 (F)" aria-label="全屏"><i data-icon="full"></i></button>
+      </nav>
+    </header>
+
+    <section id="archive" hidden class="glass panel" aria-label="世界管理">
+      <h2><i data-icon="waves"></i>世界管理<button class="icon close" aria-label="关闭"><i data-icon="close"></i></button></h2>
+      <div class="row muted">当前种子<b id="seed"></b></div>
+      <div class="buttons">
+        <button id="save"><i data-icon="save"></i>导出存档</button>
+        <button id="load"><i data-icon="load"></i>读取存档</button>
+        <input id="file" type="file" accept=".json,application/json" hidden />
+      </div>
+      <button class="wide" id="sample"><i data-icon="spine"></i><span id="sample-label">体验 5 分钟演化样本</span></button>
+      <p>观察 #191 多出的一节身体，试试与亲代交换神经后游得怎样。</p>
+      <div class="resources">
+        <a id="offline" hidden href="./index.html" download="Genesis-V0.3.0.html">下载单文件离线版</a>
+        <a href="https://github.com/evolution-ZZ/genesis-aquarium" rel="noopener noreferrer" target="_blank">GitHub · 玩法与源码 ↗</a>
+      </div>
+      <hr />
+      <label class="switch">每分钟自动保存到本机<input type="checkbox" id="autosave" checked /></label>
+      <button class="wide" id="checkpoint"><i data-icon="save"></i>保存到本机</button>
+      <p id="backup-note">本机保留最近 3 个 V0.3 世界。跨设备请导出存档。</p>
+      <div id="backups"></div>
+      <hr />
+      <form id="create">
+        <label for="new-seed">创建世界</label>
+        <div class="input-box"><input id="new-seed" type="number" min="0" max="4294967295" required step="1" value="42" aria-label="随机种子" /><button class="icon" type="button" id="random" title="随机种子" aria-label="随机种子"><i data-icon="random"></i></button></div>
+        <p>相同种子可复现初始世界。创建或读档将替换当前进度，请先导出需要保留的存档。</p>
+        <button class="primary wide" type="submit">用此种子重新开始</button>
+      </form>
+    </section>
+
+    <section hidden class="glass panel" id="settings" aria-label="环境设置">
+      <h2><i data-icon="settings"></i>环境设置<button class="icon close" aria-label="关闭"><i data-icon="close"></i></button></h2>
+      <label for="light">光照强度<output id="light-value"></output></label>
+      <input type="range" id="light" min="0" max="2" step="0.05" value="1" />
+      <p>光照决定食物补充速度。调至零时仅保留现有食物和手动投喂。</p>
+      <label for="mutation">变异幅度<output id="mutation-value"></output></label>
+      <input type="range" id="mutation" min="0" max="3" step="0.05" value="1" />
+      <p>控制后代体节增减、肌力、关节与神经权重的变异。调至零可关闭变异。</p>
+      <hr />
+      <label class="switch">WebGPU 神经推理<input type="checkbox" id="use-gpu" /></label>
+      <p id="gpu-note" role="status">当前使用 CPU。小种群通常用 CPU 更快，启用后会先校验硬件计算结果。</p>
+      <label class="switch">显示选中个体的感知范围<input type="checkbox" id="sense" checked /></label>
+      <label class="switch">显示食物颗粒<input type="checkbox" id="show-food" checked /></label>
+      <button class="wide" id="defaults">恢复默认设置</button>
+    </section>
+
+    <section hidden class="glass panel" id="stats" aria-label="种群统计">
+      <h2><i data-icon="stats"></i>种群统计<button class="icon close" aria-label="关闭"><i data-icon="close"></i></button></h2>
+      <div class="row">现存个体<strong id="current"></strong></div>
+      <canvas id="history" width="540" height="170" aria-label="个体数量变化"></canvas>
+      <div class="row muted"><span id="since"></span><span>现在</span></div>
+      <div class="columns">
+        <span>累计出生<b id="births"></b></span>
+        <span>累计死亡<b id="deaths"></b></span>
+        <span>平均能量<b id="mean"></b></span>
+      </div>
+      <hr />
+      <div class="row">各色群体<span class="muted">个体数</span></div>
+      <div id="families"></div>
+      <button class="wide" id="stats-history"><i data-icon="history"></i>查看演化历史</button>
+    </section>
+
+    <section hidden class="glass panel" id="inspector" aria-label="个体观察">
+      <h2><i data-icon="target"></i>个体观察<button class="icon close" aria-label="关闭"><i data-icon="close"></i></button></h2>
+      <div class="profile">
+        <canvas id="portrait" width="200" height="148"></canvas>
+        <div><strong id="identity"></strong><span class="muted" id="heritage"></span></div>
+      </div>
+      <button class="wide" id="see-body"><i data-icon="spine"></i>身体结构与肌肉</button>
+      <div class="buttons">
+        <button id="see-network"><i data-icon="network"></i>神经网络</button>
+        <button id="see-tree"><i data-icon="tree"></i>查看族谱</button>
+      </div>
+      <div class="row">能量<b id="energy"></b></div>
+      <div class="bar"><div id="energy-bar"></div></div>
+      <div class="row muted">年龄<b id="age"></b></div>
+      <div class="row muted">亲代<b id="parent"></b></div>
+      <div class="row muted">转向与发力意图<b id="motor"></b></div>
+      <hr />
+      <div class="row">身体状态</div>
+      <div class="row muted">节数与体长<b id="size"></b></div>
+      <div class="row muted">实际游速<b id="speed"></b></div>
+      <div class="row muted">感知半径<b id="radius"></b></div>
+      <button class="wide" id="follow"><i data-icon="target"></i><span>跟随个体</span></button>
+    </section>
+
+    <footer>
+      <div class="clock"><span id="state">演化中</span><i class="divider"></i><time id="time">00:00:00</time><button id="processor" data-open="settings" title="神经网络推理设置"><i data-icon="chip"></i><span id="engine">CPU</span></button></div>
+      <div id="controls" class="glass">
+        <button id="pause" class="icon primary" title="暂停 (空格)" aria-label="暂停"><i data-icon="pause"></i></button>
+        <div class="speeds" role="group" aria-label="演化速度">
+          <button data-speed="1" aria-pressed="true">1×</button>
+          <button data-speed="2" aria-pressed="false">2×</button>
+          <button data-speed="5" aria-pressed="false">5×</button>
+          <button data-speed="10" aria-pressed="false">10×</button>
+        </div>
+        <i class="divider"></i>
+        <button id="inspect" title="点击生物查看详情 (1)" aria-pressed="true" aria-label="观察"><i data-icon="pointer"></i><span>观察</span></button>
+        <button id="feed" title="点击水面投放食物 (2)" aria-pressed="false" aria-label="投喂"><i data-icon="feed"></i><span>投喂</span></button>
+      </div>
+      <div class="view">
+        <div class="glass zoom">
+          <button class="icon" id="out" aria-label="缩小" title="缩小"><i data-icon="minus"></i></button>
+          <button id="reset" title="重置视野 (0)">100%</button>
+          <button class="icon" id="in" aria-label="放大" title="放大"><i data-icon="plus"></i></button>
+        </div>
+        <button class="glass icon" id="hide" aria-label="沉浸模式" title="沉浸模式 (H)"><i data-icon="eye"></i></button>
+      </div>
+    </footer>
+  </div>
+  <dialog id="desk" aria-label="演化档案">
+    <div class="desk-head">
+      <div class="desk-title"><i data-icon="history"></i><strong>演化档案</strong><small id="desk-seed"></small></div>
+      <div class="desk-actions">
+        <time id="desk-clock"></time>
+        <button id="desk-pause" class="icon" aria-label="暂停或继续"></button>
+        <button id="desk-speed" aria-label="切换演化速度" title="切换演化速度"></button>
+        <i class="divider"></i>
+        <button class="icon" id="desk-close" aria-label="关闭演化档案" autofocus><i data-icon="close"></i></button>
+      </div>
+    </div>
+    <div class="desk-nav">
+      <div class="tabs" role="group" aria-label="档案类型">
+        <button data-page="history"><i data-icon="stats"></i>演化历史</button>
+        <button data-page="tree"><i data-icon="tree"></i>生物族谱</button>
+        <button data-page="body"><i data-icon="spine"></i>身体结构</button>
+        <button data-page="network"><i data-icon="network"></i>神经网络</button>
+      </div>
+      <div class="report">
+        <button id="report" aria-label="导出 CSV" aria-expanded="false"><i data-icon="save"></i><span>导出 CSV</span></button>
+        <div id="exports" hidden>
+          <button data-report="history">演化趋势</button>
+          <button data-report="lineage">个体族谱</button>
+          <button data-report="motion">体节与神经</button>
+          <button data-report="weights">神经权重</button>
+          <button data-report="events">全部事件</button>
+        </div>
+      </div>
+    </div>
+    <div class="legacy-note" id="legacy" hidden></div>
+    <div id="chronicle" class="desk-scroll">
+      <div class="desk-numbers">
+        <div>现存个体<b id="desk-living"></b></div>
+        <div>累计出生<b id="desk-births"></b></div>
+        <div>累计死亡<b id="desk-deaths"></b></div>
+        <div>记录最高世代<b id="desk-generation"></b></div>
+      </div>
+      <div class="plot-box">
+        <div class="section-head">
+          <select id="metric" aria-label="演化指标">
+            <option value="population">种群数量</option>
+            <option value="founders" id="founder-option">创始谱系数</option>
+            <option value="food">食物数量</option>
+            <option value="maxGeneration">现存最高世代</option>
+            <option value="meanEnergy">平均能量</option>
+            <option value="meanSize">平均体型</option>
+            <option value="meanSegments">平均体节数</option>
+            <option value="meanLength">平均体长</option>
+            <option value="meanSwim">平均实际游速</option>
+            <option value="meanEffort">平均肌肉耗能率</option>
+            <option value="meanSpeed">平均基础频率</option>
+            <option value="meanSense">平均感知半径</option>
+          </select>
+          <span id="plot-value"></span>
+          <select id="span" aria-label="时间范围"><option value="0">全部时间</option><option value="1800">近 30 分钟</option><option value="180">近 3 分钟</option></select>
+        </div>
+        <canvas id="trend" aria-label="历史曲线"></canvas>
+        <div id="founder-list" hidden></div>
+      </div>
+      <div class="section-head">
+        <h3>世界编年史</h3>
+        <span id="event-count"></span>
+        <button id="replay-world"><i data-icon="play"></i>历史回放</button>
+        <select id="event-filter" aria-label="事件类型"><option value="all">全部事件</option><option value="key">演化节点</option><option value="morph">体节变化</option><option value="lineage" id="end-option">谱系消失</option><option value="birth">出生</option><option value="death">死亡</option><option value="edit">人工干预</option></select>
+      </div>
+      <div id="events"></div>
+      <div class="pager"><button id="newer">上一页</button><span id="event-page"></span><button id="older">下一页</button></div>
+    </div>
+    <div id="individual" hidden>
+      <div class="directory">
+        <form id="lookup">
+          <input type="search" id="find-id" placeholder="输入个体编号" aria-label="输入个体编号" inputmode="numeric" />
+          <button class="icon" aria-label="查找个体"><i data-icon="search"></i></button>
+        </form>
+        <select id="status-filter" aria-label="个体范围"><option value="all">全部个体</option><option value="living">现存个体</option><option value="dead">已死亡</option><option value="root" id="root-option">创始谱系</option></select>
+        <div id="people"></div>
+        <div class="pager" id="directory-pager"><button aria-label="上一组个体" id="people-prev">‹</button><span id="people-page"></span><button aria-label="下一组个体" id="people-next">›</button></div>
+      </div>
+      <div id="detail" class="desk-scroll">
+        <div class="specimen">
+          <canvas id="avatar" width="210" height="140"></canvas>
+          <div><h3 id="specimen-title"></h3><span class="muted" id="specimen-info"></span></div>
+          <button id="replay-life" title="从出生开始回放这只生物的经历"><i data-icon="play"></i>回看一生</button>
+          <button id="locate"><i data-icon="target"></i>定位活体</button>
+        </div>
+        <div id="tree-view">
+          <div id="lineage"></div>
+          <div id="traits"></div>
+          <div id="ancestry" hidden>
+            <div class="section-head">
+              <h3>直系演化</h3>
+              <span id="gene-reading"></span>
+              <select id="gene-choice" aria-label="直系演化性状">
+                <option value="segments">体节数</option>
+                <option value="length">体长</option>
+                <option value="size">体型</option>
+                <option value="speed">基础频率</option>
+                <option value="sense">感知半径</option>
+              </select>
+            </div>
+            <canvas id="gene-path" aria-label="直系祖先的逐代性状，点击某一代查看其族谱"></canvas>
+          </div>
+        </div>
+        <div id="body-view" hidden>
+          <p id="body-missing" class="empty" hidden>此个体在升级到 V0.3 之前已死亡，旧档中未记录分节身体。</p>
+          <div id="body-content">
+            <div class="anatomy-head">
+              <b id="body-label"></b>
+              <span id="body-meta"></span>
+              <button id="layer" aria-pressed="false"><i data-icon="spine"></i>骨架</button>
+              <button id="trial"><i data-icon="waves"></i><span id="trial-label">对照试游</span></button>
+            </div>
+            <div id="anatomy">
+              <div class="anatomy-stage">
+                <canvas id="skeleton" aria-label="多节身体和关节位置，点击关节或下方编号切换"></canvas>
+                <div id="joint-list" aria-label="选择关节"></div>
+              </div>
+              <div class="muscle-bars">
+                <div>左侧肌肉<b id="left-level"></b><i><em id="left-fill"></em></i></div>
+                <strong id="joint-name"></strong>
+                <div>右侧肌肉<b id="right-level"></b><i><em id="right-fill"></em></i></div>
+              </div>
+              <div id="properties" class="bio-props"></div>
+              <div class="motors-head"><b>运动神经元</b><span id="motor-state"></span></div>
+              <div id="motor-grid"></div>
+            </div>
+            <div id="swim-lab" hidden>
+              <div class="section-head">
+                <span>同一目标 · 距离 60 · 限时 8 秒</span>
+                <select id="bearing" aria-label="食物方位"><option value="0">正前方</option><option value="60" selected>右侧 60°</option><option value="-60">左侧 60°</option><option value="135">右后 135°</option><option value="-135">左后 135°</option></select>
+              </div>
+              <div id="course-stage">
+                <div>
+                  <span id="course-label"></span>
+                  <canvas id="course-pose" aria-label="选中的试游组合在当前时刻的身体姿态"></canvas>
+                </div>
+                <canvas id="courses" aria-label="从同一位置出发的试游轨迹"></canvas>
+              </div>
+              <div class="course-controls">
+                <button id="course-toggle">播放试游</button>
+                <input id="course-time" type="range" min="0" step="1" aria-label="试游时间" />
+                <output id="course-value" for="course-time"></output>
+              </div>
+              <div id="trial-rows"></div>
+              <p id="trial-caveat"></p>
+            </div>
+          </div>
+        </div>
+        <div id="network-view">
+          <div class="net-head">
+            <b id="net-title">循环神经网络</b><span id="net-backend"></span>
+            <button id="experiment" title="对比不同食物方位和能量下的神经输出，WebGPU 不可用时自动改用 CPU"><i data-icon="chip"></i><span id="experiment-label">GPU 感知实验</span></button>
+          </div>
+          <div id="connections">
+            <canvas id="brain-plot" aria-label="八个输入、六个循环神经元和两个动作输出，可选择神经元"></canvas>
+            <div class="net-key"><span>兴奋连接</span><span>抑制连接</span><small>线宽表示权重绝对值</small></div>
+            <div id="neuron"></div>
+          </div>
+          <div id="experiment-view" hidden>
+            <div class="section-head">
+              <select id="trial-output" aria-label="感知实验输出"><option value="0">转向</option><option value="1">发力</option></select>
+              <span id="trial-summary"></span>
+            </div>
+            <div id="trial-plots">
+              <div class="section-head"><b id="trial-a"></b><span id="trial-value-a"></span></div>
+              <canvas id="assay-a" aria-label="当前个体对食物方位和能量的响应"></canvas>
+              <div class="section-head"><b id="trial-b"></b><span id="trial-value-b"></span></div>
+              <canvas id="assay-b" aria-label="对照响应"></canvas>
+              <div class="heat-key"><span id="key-left"></span><i></i><span id="key-right"></span></div>
+              <p id="trial-note"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="desk-scroll" id="empty-person" hidden>这份存档中没有可追溯的个体。</div>
+    </div>
+    <div id="desk-message" role="status" hidden></div>
+  </dialog>
+  <dialog id="replay" aria-label="历史回放">
+    <div class="film-head">
+      <h3 id="film-title">历史回放</h3>
+      <span id="film-tip">原世界已暂停</span>
+      <button id="film-save" title="导出当前回放时刻的 JSON 存档，可单独读档继续演化"><i data-icon="save"></i>导出此刻</button>
+      <button id="film-close" class="icon" aria-label="关闭回放" autofocus><i data-icon="close"></i></button>
+    </div>
+    <div class="film-scene">
+      <canvas id="film" aria-label="从种子和干预记录重现的生态缸"></canvas>
+      <div id="film-focus" class="glass"></div>
+      <div id="film-loading" role="status" hidden></div>
+    </div>
+    <div class="film-controls">
+      <div class="film-time"><time id="film-time"></time><span id="film-stats"></span><time id="film-end"></time></div>
+      <input aria-label="回放进度" type="range" min="0" step="1" id="film-progress" />
+      <div class="film-buttons">
+        <button id="film-restart" title="回到起点"><i data-icon="history"></i>起点</button>
+        <button id="film-play" aria-label="播放或暂停回放" class="icon"></button>
+        <button id="film-speed" aria-label="切换回放速度">1×</button>
+        <button id="film-follow" aria-pressed="true"><i data-icon="target"></i>跟随</button>
+      </div>
+    </div>
+  </dialog>
+  <button class="glass icon" id="restore" hidden aria-label="显示界面" title="显示界面 (H)"><i data-icon="hidden"></i></button>
+  <div id="message" class="glass" role="status" hidden></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

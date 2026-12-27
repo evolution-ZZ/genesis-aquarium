@@ -1,0 +1,24 @@
+// Native trig can differ by an ulp across V8 versions. Feeding that tiny
+// error back through body contacts eventually changes who eats a particle.
+// Fold the angle to [-π/2, π/2] and use the same degree-17 polynomial in
+// both runtimes. Rendering may still use native trig without affecting state.
+const PI = Math.PI
+const TAU = PI * 2
+const HALF = PI / 2
+
+export function sine(angle: number) {
+  const a = angle - TAU * Math.round(angle / TAU)
+  const x = a > HALF ? PI - a : a < -HALF ? -PI - a : a
+  const q = x * x
+  let p = 1 / 355687428096000
+  p = q * p - 1 / 1307674368000
+  p = q * p + 1 / 6227020800
+  p = q * p - 1 / 39916800
+  p = q * p + 1 / 362880
+  p = q * p - 1 / 5040
+  p = q * p + 1 / 120
+  p = q * p - 1 / 6
+  return x * (1 + q * p)
+}
+
+export const cosine = (angle: number) => sine(angle + HALF)
