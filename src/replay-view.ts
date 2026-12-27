@@ -4,6 +4,7 @@ import { advanceReplay, beginReplay, replayPlan, verifyReplay, type ReplayPlan }
 import { TICKS_PER_SECOND, type World } from './sim/index.ts'
 import type { Life } from './sim/history.ts'
 import { UNIT } from './sim/brain.ts'
+import { BEHAVIOR_LABELS, behaviorTarget } from './sim/social.ts'
 import { download } from './download.ts'
 import { serializeWorld } from './archive.ts'
 import { createTank } from './render/tank.ts'
@@ -65,8 +66,15 @@ export function installReplay(actions: Controls) {
     if (c) {
       const turn = c.brain.action[0] / UNIT
       const command = turn === 0 ? '直行' : (turn > 0 ? '右转 ' : '左转 ') + Math.round(Math.abs(turn) * 100) + '%'
-      info = `能量 ${c.energy.toFixed(1)}　摄食 ${past.history.lives[c.id].meals} 次　${command}　游速 ${c.speed.toFixed(1)}`
-    } else if (life) info = `#${life.id} 已死亡 · 寿命 ${elapsed(past.tick - life.born)} · 摄食 ${life.meals} 次`
+      const { behavior } = c.social, target = behaviorTarget(past, c)
+      const action = behavior === 'idle' ? command : BEHAVIOR_LABELS[behavior] + (target ? ' · #' + target : '')
+      const { meals, combat } = past.history.lives[c.id]
+      info = `能量 ${c.energy.toFixed(1)}　摄食 ${meals}　捕食 ${combat!.kills}　${action}　游速 ${c.speed.toFixed(1)}`
+    } else if (life) {
+      const killer = life.combat?.killer
+      const fate = killer ? '被 #' + killer + ' 捕食' : '能量耗尽'
+      info = `#${life.id} ${fate} · 寿命 ${elapsed(past.tick - life.born)} · 摄食 ${life.meals} 次`
+    }
     text('film-focus', info)
   }
 
@@ -209,7 +217,7 @@ export function installReplay(actions: Controls) {
     get visible() { return dialog.open },
     open(tick: number, person?: Life) {
       source = actions.current()
-      if (source.history.motionSince !== null) return
+      if (source.history.socialSince !== null) return
       resume = !actions.status().paused
       if (resume) actions.pause()
       plan = replayPlan(source)

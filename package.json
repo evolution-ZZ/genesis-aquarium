@@ -1,16 +1,19 @@
 {
   "name": "genesis-aquarium",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "创生 · 可复现的二维人工生命生态缸",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "check": "tsc --noEmit",
     "build": "npm run check && vite build && node scripts/site.ts",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "simulate": "node --experimental-strip-types scripts/simulate.ts",
+    "selection": "node --experimental-strip-types scripts/selection.ts",
     "compare": "node --experimental-strip-types scripts/compare.ts",
     "endurance": "node --experimental-strip-types scripts/endurance.ts"
   },

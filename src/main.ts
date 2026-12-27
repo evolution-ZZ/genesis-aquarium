@@ -7,6 +7,7 @@ import { byId, text, updatePanels } from './panels.ts'
 import { installIcons, icon } from './icons.ts'
 import { installCompute } from './compute.ts'
 import { installBackups } from './backups.ts'
+import { setNetworkPage } from './social-view.ts'
 import { installDesk } from './desk.ts'
 import { download } from './download.ts'
 
@@ -156,7 +157,7 @@ input('file').onchange = async () => {
     const next = parseWorld(await file.text())
     if (window.confirm(`读取种子 ${next.seed} 的存档？未导出的进度将丢失。`)) {
       replace(next, true)
-      notify(next.history.motionSince !== null ? '已迁移旧世界，从升级时刻启用分节身体。' : '已恢复世界，按空格继续演化')
+      notify(next.history.socialSince !== null ? '旧档已迁移，升级时开始记录捕食与防御。' : '已恢复世界，按空格继续演化')
     }
   } catch (error) {
     notify(error instanceof Error ? error.message : '存档读取失败')
@@ -261,7 +262,9 @@ const desk = installDesk({
 })
 button('records').onclick = () => desk.show('history', selected?.id)
 button('stats-history').onclick = () => desk.show('history')
-button('see-network').onclick = () => desk.show('network', selected?.id)
+button('see-network').onclick = () => { setNetworkPage(false); desk.show('network', selected?.id) }
+button('see-social').onclick = () => { setNetworkPage(true); desk.show('network', selected?.id) }
+button('live-contact').onclick = button('stats-encounters').onclick = () => desk.showEncounters()
 button('see-tree').onclick = () => desk.show('tree', selected?.id)
 button('see-body').onclick = () => desk.show('body', selected?.id)
 // Run the real simulation in short slices. Both the portable HTML and Pages
@@ -283,7 +286,10 @@ button('sample').onclick = async () => {
       } while (example.tick < length && performance.now() - start < 25)
     }
     replace(example, true)
-    desk.show('body', 191)
+    desk.showEncounters()
+    const filter = byId<HTMLSelectElement>('event-filter')
+    filter.value = 'kill'
+    filter.dispatchEvent(new Event('change'))
   } finally {
     sample.disabled = false
     text('sample-label', '体验 5 分钟演化样本')

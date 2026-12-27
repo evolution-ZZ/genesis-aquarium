@@ -1,7 +1,9 @@
 import { HEIGHT, WIDTH, TICKS_PER_SECOND, type Creature, type World } from '../sim/index.ts'
 import { createHabitat } from './habitat.ts'
 import { drawCreature, FAMILIES } from './animals.ts'
+import { focusRadius, sightLabel, sightLine } from './encounters.ts'
 import { spine } from '../sim/body.ts'
+import { behaviorTarget } from '../sim/social.ts'
 
 type Point = { x: number; y: number }
 
@@ -116,7 +118,7 @@ export function createTank(canvas: HTMLCanvasElement) {
   function mark(a: Creature, selected: boolean, sense: boolean) {
     const { x, y } = camera.project(a)
     const color = FAMILIES[a.family].color
-    const r = Math.max(14, 14 * a.genome.size * camera.scale)
+    const r = focusRadius(camera, a)
     ctx.save()
     if (sense && selected) {
       const { sense: radius } = a.genome
@@ -157,7 +159,10 @@ export function createTank(canvas: HTMLCanvasElement) {
         ctx.drawImage(particle, x - r, y - r, r * 2, r * 2)
       }
     }
+    const targetId = selected && sense ? behaviorTarget(world, selected) : null
+    const target = targetId ? world.creatures.find(c => c.id === targetId) : undefined
     if (selected) mark(selected, true, sense)
+    if (selected && target) sightLine(ctx, camera, selected, target, t)
     for (const a of world.creatures) {
       const { x, y } = camera.project(a)
       const pad = 172 * scale
@@ -172,6 +177,7 @@ export function createTank(canvas: HTMLCanvasElement) {
       drawCreature(ctx, a, t, a.genome.size)
       ctx.restore()
     }
+    if (selected && target) sightLabel(ctx, camera, selected, target)
   }
   return { camera, resize, render, pick }
 }

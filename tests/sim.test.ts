@@ -57,10 +57,12 @@ test('两个个体接触同一颗食物，只能获得一次能量', () => {
   const w = isolatedWorld()
   const first = w.creatures[0]
   first.x = 793
-  w.creatures.push({ ...first, id: 2, x: 807, angle: Math.PI })
+  first.social.genes.weights.fill(0)
+  w.creatures.push({ ...structuredClone(first), id: 2, x: 807, angle: Math.PI })
   w.food.push({ id: 1, x: 800, y: 450 })
   stepWorld(w)
   assert.equal(w.food.length, 0)
+  assert.equal(w.history.lives[1].meals + w.history.lives[2].meals, 1)
   const total = w.creatures.reduce((sum, c) => sum + c.energy, 0)
   assert.ok(total > 107 && total < 108)
 })

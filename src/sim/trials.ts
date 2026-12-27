@@ -6,6 +6,7 @@ import type { Creature, World } from './index.ts'
 import { cloneShape, type Morphology } from './morphology.ts'
 import { HEIGHT, TICKS_PER_SECOND, WIDTH } from './parameters.ts'
 import { cosine, sine } from './angles.ts'
+import { newSocial, socialGenes } from './social.ts'
 import { separate } from './spatial.ts'
 
 export const TRIAL_SECONDS = 8
@@ -51,7 +52,7 @@ function specimen(anatomy: Model, controller: Model) {
     energy: 65, age: 0, generation: anatomy.life.generation,
     family: anatomy.life.family, parentId: anatomy.life.parentId,
     genome: { ...anatomy.life.genome, speed: controller.life.genome.speed },
-    brain: newBrain(controller.weights.slice()), shape, body,
+    brain: newBrain(controller.weights.slice()), shape, body, social: newSocial(socialGenes(0, 0)),
   }
   return c
 }

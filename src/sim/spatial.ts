@@ -21,7 +21,7 @@ export function createGrid<T extends Point>(points: T[]): Grid<T> {
   return grid
 }
 
-function nearby<T extends Point>(grid: Grid<T>, c: Creature, r: number, visit: (point: T) => void): void {
+export function nearby<T extends Point>(grid: Grid<T>, c: Creature, r: number, visit: (point: T) => void): void {
   const minX = Math.floor((c.x - r) / CELL)
   const maxX = Math.floor((c.x + r) / CELL)
   const minY = Math.floor((c.y - r) / CELL)

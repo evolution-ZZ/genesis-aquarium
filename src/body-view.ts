@@ -2,6 +2,7 @@ import { fitCanvas } from './chronicle.ts'
 import { byId, text } from './panels.ts'
 import { drawCreature, poseOf, type Specimen } from './render/animals.ts'
 import { beatHz } from './sim/body.ts'
+import { archivedSocial, type SocialGenes } from './sim/social.ts'
 import type { Life } from './sim/history.ts'
 import { TICKS_PER_SECOND, type Creature, type World } from './sim/index.ts'
 import { bodyLength, MOTOR_FAN, MOTOR_INPUTS, MOTOR_SCALE, type Morphology } from './sim/morphology.ts'
@@ -34,7 +35,7 @@ function skeleton(canvas: HTMLCanvasElement, a: Specimen, wire: boolean, selecte
       y: p.y + Math.sin(angle) * x + Math.cos(angle) * y })
   }
   for (const side of [-1, 1]) {
-    include({x: 0, y: 0}, rotation, 12.5, a.shape!.crown * side)
+    include({x: 0, y: 0}, rotation, 15.5, (a.shape!.crown * 1.15 + 3) * side)
     include({x: 0, y: 0}, rotation, -10, a.shape!.crown * 1.5 * side)
     joints.forEach((j, i) => {
       const g = a.shape!.links[i], angle = rotation + j.angle
@@ -204,6 +205,7 @@ export function installBodyView() {
   const bearing = byId<HTMLSelectElement>('bearing')
   const list = byId('joint-list'), rows = byId('trial-rows')
   let subject: Life | undefined, joint = 0
+  let genes: SocialGenes | undefined
   let wire = false, lab = false, highlight = -1, details = -1
   let centers: Point[] = [], trials: Trial[] = []
   let size = ''
@@ -302,6 +304,7 @@ export function installBodyView() {
     if (!shape) return
     if (life !== subject) {
       subject = life
+      genes = live?.social.genes ?? archivedSocial(world, life.id)
       trials = []
       details = -1
       text('body-label', life.segments + ' 节 · ' + shape.links.length + ' 对肌肉')
@@ -310,7 +313,7 @@ export function installBodyView() {
       choose(0)
     }
     if (lab) { compare(world, life); return }
-    centers = skeleton(canvas, live ?? { ...life, shape }, wire, joint)
+    centers = skeleton(canvas, live ?? { ...life, shape, social: genes && { genes } }, wire, joint)
     const link = shape.links[joint], j = live?.body.joints[joint]
     if (details !== joint) {
       details = joint

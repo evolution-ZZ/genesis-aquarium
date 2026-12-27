@@ -30,6 +30,7 @@ test('强制相反的网络输出会改变转向、速度，单个体改动不�
   const a = createWorld(3)
   const b = createWorld(3)
   for (const [w, dir] of [[a, 1], [b, -1]] as const) {
+    w.creatures[0].social.genes.weights.fill(0)
     const weights = w.creatures[0].brain.weights.fill(0)
     weights[READOUT + HIDDEN] = dir * WEIGHT
     weights[READOUT + 2 * HIDDEN + 1] = dir * WEIGHT

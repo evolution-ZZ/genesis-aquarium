@@ -7,6 +7,9 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { MAX_ARCHIVE_BYTES, parseWorld, serializeWorld } from '../src/archive.ts'
 import { csvRows } from '../src/sim/records.ts'
+import { swimTrials } from '../src/sim/trials.ts'
+import { archivedSocial, emptyCombat, newSocial, socialGenes } from '../src/sim/social.ts'
+import { replayPlan } from '../src/sim/replay.ts'
 import { addFood, createWorld, MAX_FOOD, stepWorld, TICKS_PER_SECOND, type World } from '../src/sim/index.ts'
 
 test('a checkpoint preserves settings, random state, ordering and exact continuation', () => {
@@ -34,7 +37,7 @@ test('an empty population and a full food supply can be restored', () => {
 test('invalid archives fail before the simulator receives state', () => {
   assert.throws(() => parseWorld('{'), /JSON/)
   assert.throws(() => parseWorld(' '.repeat(MAX_ARCHIVE_BYTES + 1)), /MiB/)
-  assert.throws(() => parseWorld('{"format":"genesis-world","version":4}'), /版本/)
+  assert.throws(() => parseWorld('{"format":"genesis-world","version":5}'), /版本/)
   const invalid: ((w: World) => void)[] = [
     w => { w.tick = -1 },
     w => { w.rng = 2 ** 32 },
@@ -53,6 +56,21 @@ test('invalid archives fail before the simulator receives state', () => {
     w => { w.creatures[2].body.joints[0].bend = 3.1 },
     w => { w.creatures[1].shape.links[0].motor[0]++ },
     w => { w.creatures[1].shape.links[0].stiffness = 0 },
+    w => { w.creatures[0].social.genes.jaw += .001 },
+    w => { w.creatures[0].social.genes.armor = -1 },
+    w => { w.creatures[0].social.genes.weights[1]++ },
+    w => { w.creatures[1].social.inputs.pop() },
+    w => { w.creatures[0].social.cooldown = 1.5 },
+    w => { w.creatures[0].social.cooldown = 1 },
+    w => { w.creatures[0].social.pain = 2 },
+    w => { w.creatures[0].social.target = w.creatures[0].id },
+    w => { w.creatures[0].social.target = w.nextCreatureId },
+    w => { w.history.lives[1].combat!.bites++ },
+    w => { w.history.lives[1].combat!.killer = 2 },
+    w => { w.history.lives[1].combat!.fleeTicks++ },
+    w => { w.history.samples[0].guarding = null },
+    w => { w.history.samples[0].chasing = w.creatures.length + 1 },
+    w => { w.history.socialSince = 1 },
     w => { w.history.lives[2].segments = 9 },
     w => { w.history.lives[1].parentId = 1 },
     w => { w.history.lives[1].died = -1 },
@@ -68,6 +86,63 @@ test('invalid archives fail before the simulator receives state', () => {
     corrupt(world)
     assert.throws(() => parseWorld(serializeWorld(world)), /存档/)
   }
+})
+
+test('V0.3 迁移保留分节身体及中枢记忆，旧时刻没有虚构遭遇，后续遗传与续跑一致', () => {
+  const original = createWorld(42)
+  stepWorld(original, 3755)
+  const { socialSince, lives, samples, events, ...history } = original.history
+  const creatures = original.creatures.map(({ social, ...c }) => c)
+  const old = {
+    format: 'genesis-world', version: 3,
+    world: {
+      ...original, creatures,
+      history: {
+        ...history,
+        lives: Object.fromEntries(Object.values(lives).map(({ combat, ...l }) => [l.id, l])),
+        samples: samples.map(({ chasing, fleeing, guarding, ...s }) => s),
+        events: events.filter(e => !['bite', 'kill', 'block'].includes(e.kind)),
+      },
+    },
+  }
+  const w = parseWorld(JSON.stringify(old))
+  assert.equal(w.history.socialSince, original.tick)
+  assert.equal(w.history.motionSince, null)
+  assert.throws(() => replayPlan(w), /V0.3/)
+  assert.deepEqual(w.creatures.map(({ social, ...c }) => c), creatures)
+  assert.ok(w.history.samples.every(s => s.chasing === null && s.fleeing === null && s.guarding === null))
+  assert.deepEqual(w.history.events, old.world.history.events)
+  const dead = Object.values(w.history.lives).filter(l => l.died !== null)
+  assert.ok(dead.length > 0 && dead.every(l => l.combat === null && archivedSocial(w, l.id) === undefined))
+  for (const c of w.creatures) {
+    assert.deepEqual(c.social, newSocial(socialGenes(w.seed, c.id)))
+    assert.deepEqual(w.history.lives[c.id].combat, emptyCombat())
+  }
+  const saved = serializeWorld(w)
+  const resumed = parseWorld(saved)
+  assert.ok(saved === serializeWorld(resumed))
+  stepWorld(w, 2700)
+  stepWorld(resumed, 2700)
+  assert.ok(w.births > original.births && w.history.samples.at(-1)?.chasing !== null)
+  assert.ok(serializeWorld(w) === serializeWorld(resumed))
+  for (const c of w.creatures) assert.deepEqual(c.social.genes, archivedSocial(w, c.id))
+  assert.ok(serializeWorld(parseWorld(serializeWorld(w))) === serializeWorld(w))
+})
+
+test('命中和击杀必须与生命记录一致，不能自咬或凭空获得能量', () => {
+  const w = createWorld(42)
+  stepWorld(w, 4500)
+  const event = w.history.events.find(e => e.kind === 'bite' || e.kind === 'kill')!
+  assert.ok(event)
+  const { target, gain } = event
+  event.target = event.id
+  assert.throws(() => parseWorld(serializeWorld(w)), /存档/)
+  event.target = target
+  event.gain = event.value + 1
+  assert.throws(() => parseWorld(serializeWorld(w)), /存档/)
+  event.gain = gain
+  w.history.lives[event.id!].combat!.bites--
+  assert.throws(() => parseWorld(serializeWorld(w)), /存档/)
 })
 
 test('CLI writes compatible snapshots, samples partial intervals and protects files', t => {
@@ -102,10 +177,10 @@ test('CLI writes compatible snapshots, samples partial intervals and protects fi
   assert.equal(run('--seed', '1', '--load', save).status, 1)
 })
 
-test('命令行五种 CSV 报告与同一时刻浏览器导出一致，同名输出不会覆盖文件', t => {
+test('命令行六种 CSV 报告与同一时刻浏览器导出一致，同名输出不会覆盖文件', t => {
   const dir = mkdtempSync(join(tmpdir(), 'genesis-csv-'))
   const snapshot = join(dir, '共同起点.json')
-  const reports = ['events', 'lineage', 'history', 'weights', 'motion'] as const
+  const reports = ['events', 'lineage', 'history', 'weights', 'motion', 'social'] as const
   const filename = (name: string) => join(dir, name + '.csv')
   t.after(() => {
     for (const file of [snapshot, ...reports.map(filename)]) rmSync(file, { force: true })
@@ -146,12 +221,22 @@ test('亲子试游批量导出只选择增减节后代，五个方位分别记�
   const result = run(compare, save, csv)
   assert.equal(result.status, 0, result.stderr)
   const summary = JSON.parse(result.stdout)
-  assert.equal(summary.pairs, 146)
-  assert.equal(summary.conditions, 45)
+  const w = parseWorld(readFileSync(save, 'utf8'))
+  const { lives } = w.history
+  const edits = Object.values(lives).filter(l => l.parentId !== null && l.segments !== lives[l.parentId].segments)
+  assert.ok(edits.length > 0)
+  assert.equal(summary.pairs, w.births)
+  assert.equal(summary.conditions, edits.length * 5)
   const rows = readFileSync(csv, 'utf8').trim().split('\n').slice(1)
   assert.equal(rows.length, summary.conditions)
   assert.ok(rows.every(r => r.endsWith(',0,0')))
-  assert.ok(rows.includes('191,185,6,5,60,69,33,169,47,0,0'))
-  assert.ok(rows.includes('55,14,5,4,135,79,,,114,0,0'))
+  for (const child of edits) {
+    const parent = lives[child.parentId!]
+    for (const bearing of [-135, -60, 0, 60, 135]) {
+      const runs = swimTrials(w, child.id, bearing)
+      const times = runs.slice(0, 4).map(t => t.reached ? t.tick : '')
+      assert.ok(rows.includes([child.id, parent.id, child.segments, parent.segments, bearing, ...times, 0, 0].join(',')))
+    }
+  }
   assert.equal(run(compare, save, csv).status, 1)
 })

@@ -1,7 +1,8 @@
 import {
   FAN_IN, HIDDEN, INPUTS, IN_STRIDE, OUT_STRIDE, OUTPUTS, READOUT, UNIT, WEIGHT, WEIGHTS,
-  MAX_WEIGHT, MOTOR_OUT, MOTOR_START, MOTOR_STRIDE, inferCPU, type Batch, type InferenceEngine,
+  MAX_WEIGHT, SOCIAL_START, SOCIAL_OUT, MOTOR_OUT, MOTOR_START, MOTOR_STRIDE, inferCPU, type Batch, type InferenceEngine,
 } from './sim/brain.ts'
+import { SOCIAL_COUNT, SOCIAL_FAN, SOCIAL_SCALE, SOCIAL_OUTPUTS } from './sim/social.ts'
 import { MAX_JOINTS, MOTOR_COUNT, MOTOR_FAN, MOTOR_SCALE } from './sim/morphology.ts'
 import { MAX_CREATURES } from './sim/parameters.ts'
 import { COLS, ROUNDS, stimuli, TRIALS } from './sim/assay.ts'
@@ -56,7 +57,21 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   for (var j = 0u; j < ${INPUTS + HIDDEN}u; j++) {
     signals[j] = src[row + ${WEIGHTS}u + j];
   }
-  let response = think(row, signals);
+  var response = think(row, signals);
+  let social = row + ${SOCIAL_START}u;
+  var decision: array<i32, ${SOCIAL_OUTPUTS.length}>;
+  for (var k = 0u; k < ${SOCIAL_OUTPUTS.length}u; k++) {
+    let base = social + k * ${SOCIAL_FAN}u;
+    var sum = src[base + ${SOCIAL_FAN - 1}u] * ${UNIT};
+    for (var j = 0u; j < ${SOCIAL_FAN - 1}u; j++) {
+      sum += src[base + j] * src[social + ${SOCIAL_COUNT}u + j];
+    }
+    decision[k] = clamp(sum / ${SOCIAL_SCALE}, select(0, -${UNIT}, k < 2u), ${UNIT});
+    dst[i * ${OUT_STRIDE}u + ${SOCIAL_OUT}u + k] = decision[k];
+  }
+  let focus = decision[2];
+  response[${HIDDEN}] = (response[${HIDDEN}] * (${UNIT} - focus) + decision[0] * focus) / ${UNIT};
+  response[${HIDDEN + 1}] = clamp(response[${HIDDEN + 1}] + decision[1] * focus / ${UNIT}, -${UNIT}, ${UNIT});
   for (var j = 0u; j < ${MOTOR_OUT}u; j++) {
     dst[i * ${OUT_STRIDE}u + j] = response[j];
   }

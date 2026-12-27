@@ -1,3 +1,4 @@
+import { BEHAVIOR_LABELS, behaviorTarget } from './sim/social.ts'
 import { UNIT } from './sim/brain.ts'
 import { MAX_ENERGY, TICKS_PER_SECOND, type Creature, type World } from './sim/index.ts'
 import { drawPortrait, FAMILIES } from './render/animals.ts'
@@ -70,10 +71,22 @@ function updateStats(world: World) {
     text('count-' + i, count)
     byId('bar-' + i).style.width = count * 100 / Math.max(1, population) + '%'
   })
+  for (const [key, mode] of [['chasing','chase'], ['fleeing','flee'], ['guarding','guard']]) {
+    text(key, world.creatures.filter(c => c.social.behavior === mode).length)
+  }
   plot(world)
 }
 
-function updateInspector(a: Creature) {
+function updateInspector(a: Creature, world: World) {
+  const s = a.social
+  const id = behaviorTarget(world, a)
+  const target = world.creatures.find(c => c.id === id)
+  text('behavior', BEHAVIOR_LABELS[s.behavior])
+  text('target', target ? '#' + target.id + '　' + Math.round(Math.hypot(a.x - target.x, a.y - target.y)) + ' 单位' :
+    id ? '#' + id + ' 已死亡' : '无邻居')
+  text('open-jaw', Math.round(s.bite * 100) + '%')
+  text('shield', Math.round(s.guard * 100) + '%')
+  text('kills', world.history.lives[a.id].combat!.kills)
   const p = FAMILIES[a.family]
   drawPortrait(portrait, a)
   text('identity', p.name + ' #' + a.id)
@@ -100,5 +113,17 @@ export function updatePanels(world: World, paused: boolean, selected?: Creature)
   text('food', world.food.length)
   text('generation', extinct ? '—' : Math.max(...world.creatures.map(c => c.generation)))
   if (!byId('stats').hidden) updateStats(world)
-  if (selected) updateInspector(selected)
+  if (selected) updateInspector(selected, world)
+  const recent = world.history.events
+  let label = '暂无交手', kind = ''
+  for (let i = recent.length - 1; i >= 0 && i >= recent.length - 40; i--) {
+    const e = recent[i]
+    if (e.kind !== 'kill' && e.kind !== 'block' && e.kind !== 'bite') continue
+    const verb = e.kind === 'block' ? '挡住' : e.kind === 'kill' ? '捕食' : '咬击'
+    label = '#' + (e.kind === 'block' ? e.target : e.id) + ' ' + verb + ' #' + (e.kind === 'block' ? e.id : e.target)
+    kind = e.kind
+    break
+  }
+  if (byId('live-contact').dataset.kind !== kind) byId('live-contact').dataset.kind = kind
+  text('last-contact', label)
 }

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { parseWorld, serializeWorld } from '../src/archive.ts'
 import { addFood, createWorld, stepWorld, TICKS_PER_SECOND } from '../src/sim/index.ts'
 import { ancestors, archivedWeights, configure, familyIndex, MAX_SAMPLES } from '../src/sim/history.ts'
-import { csvText, currentSamples, timeline } from '../src/sim/records.ts'
+import { csvText, currentSamples, isEncounter, timeline, timelineReader } from '../src/sim/records.ts'
+import { archivedSocial, SOCIAL_COLUMNS, SOCIAL_SCALE } from '../src/sim/social.ts'
 import { founderIndex } from '../src/sim/founders.ts'
 import { WEIGHT, WEIGHTS } from '../src/sim/brain.ts'
 
@@ -49,17 +50,18 @@ test('V0.1 导入保留实际存活者和已知亲代，不虚构缺失祖先或
   const start = createWorld(42)
   stepWorld(start, 3700)
   const { history, creatures, ...data } = start
-  const survivors = creatures.map(({ brain, shape, body, ...c }) => ({ ...c, speed: Math.min(c.speed, c.genome.speed) }))
+  const survivors = creatures.map(({ brain, shape, body, social, ...c }) => ({ ...c, speed: Math.min(c.speed, c.genome.speed) }))
   const json = JSON.stringify({ version: 1, format: 'genesis-world', world: { ...data, creatures: survivors } })
   const w = parseWorld(json)
   assert.equal(w.history.migrated, true)
   assert.equal(founderIndex(w.history), undefined)
-  assert.ok(csvText(w, 'history').trim().endsWith(','))
+  const [header, sample] = csvText(w, 'history').trim().split('\r\n')
+  assert.equal(sample.split(',')[header.split(',').indexOf('founderLines')], '')
   assert.equal(w.history.start, data.tick)
   assert.equal(Object.keys(w.history.lives).length, survivors.length)
   assert.equal(timeline(w.history).length, 1)
   assert.ok(w.creatures.some(c => c.parentId && !w.history.lives[c.parentId]))
-  assert.deepEqual(w.creatures.map(({ brain, shape, body, ...c }) => c), survivors)
+  assert.deepEqual(w.creatures.map(({ brain, shape, body, social, ...c }) => c), survivors)
   assert.ok(history.events.length > 1)
   stepWorld(w, 3000)
   const restored = parseWorld(serializeWorld(w))
@@ -113,8 +115,57 @@ test('按历史时刻追溯创始谱系，计入出生当步并扣除死亡当�
     assert.equal(e.total, [...f.origin.values()].filter(root => root === e.id).length)
   }
   const csv = csvText(w, 'history').trim().split('\n')
-  assert.ok(csv[0].endsWith('founderLines\r'))
-  assert.ok(csv.at(-1)?.endsWith(',' + f.countAt(w.tick)))
+  const lines = csv[0].split(',').indexOf('founderLines')
+  assert.equal(csv.at(-1)?.split(',')[lines], String(f.countAt(w.tick)))
+})
+
+test('增量编年史覆盖快进间的生灭、同一步的投喂和遭遇，不重复登记', () => {
+  const w = createWorld()
+  const read = timelineReader()
+  const ledger = read(w)
+  for (const steps of [0, 31, 420, 1291, 720, 890]) {
+    addFood(w, 121, 322, 4)
+    stepWorld(w, steps)
+    ledger.push(...read(w))
+    assert.equal(read(w).length, 0)
+  }
+  const keys = (rows: typeof ledger) => rows.map(row => JSON.stringify(row)).sort()
+  assert.ok(ledger.some(isEncounter))
+  assert.deepEqual(keys(ledger), keys(timeline(w.history)))
+})
+
+test('行为参数可重建，导出逐个体统计与双方遭遇流水相符，保留致死归属', () => {
+  const w = createWorld()
+  stepWorld(w, 3000)
+  const before = serializeWorld(w)
+  const [header, ...rows] = csvText(w, 'social').trim().split('\r\n')
+  const columns = header.split(',')
+  assert.equal(columns.length, new Set(columns).size)
+  assert.deepEqual(columns.slice(-SOCIAL_COLUMNS.length), SOCIAL_COLUMNS)
+  assert.equal(rows.length, Object.keys(w.history.lives).length)
+  const encounters = w.history.events.filter(isEncounter)
+  assert.ok(encounters.length > 0)
+  const history = csvText(w, 'events').trim().split('\r\n')
+  assert.equal(history.filter(line => /,(bite|kill|block),/.test(line)).length, encounters.length)
+  for (const row of rows) {
+    const values = row.split(',')
+    const id = Number(values[0])
+    const n = (key: string) => Number(values[columns.indexOf(key)])
+    const genes = archivedSocial(w, id)!
+    assert.equal(values.length, columns.length)
+    assert.equal(n('jaw'), genes.jaw)
+    assert.equal(n('armor'), genes.armor)
+    assert.deepEqual(values.slice(-SOCIAL_COLUMNS.length).map(x => Number(x) * SOCIAL_SCALE), genes.weights)
+    const attacks = encounters.filter(e => e.id === id)
+    const defenses = encounters.filter(e => e.target === id)
+    assert.equal(n('bites'), attacks.filter(e => e.kind !== 'block').length)
+    assert.equal(n('kills'), attacks.filter(e => e.kind === 'kill').length)
+    assert.equal(n('blocks'), defenses.filter(e => e.kind === 'block').length)
+    assert.equal(n('killerId'), defenses.find(e => e.kind === 'kill')?.id ?? 0)
+    assert.equal(n('energyGained'), attacks.reduce((total, e) => total + e.gain, 0))
+    assert.equal(n('energyLost'), defenses.reduce((total, e) => total + e.value, 0))
+  }
+  assert.ok(before === serializeWorld(w))
 })
 
 test('超过趋势上限时保留起点、最新末态、全部族谱和事件', () => {

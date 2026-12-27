@@ -1,0 +1,73 @@
+#exports { max-height: calc(100dvh - 145px); overflow-y: auto }
+#events .encounter-row {
+  grid-template-columns: 82px 54px minmax(0,1fr) auto 70px;
+  min-height: 43px;
+  padding-block: 6px;
+}
+#events .kind-kill, .life-stats > :first-child b { color: #ff988e }
+#events .kind-bite { color: #ffc46b }
+#events .kind-block, .life-stats > :nth-child(3) b { color: #80d9ff }
+.opponents { display: flex; align-items: center; gap: 6px; color: var(--soft); flex-wrap: wrap }
+.opponents button, .life-combat-head span button {
+  min-height: 28px;
+  padding: 0 9px;
+  color: var(--c, #ffab9e);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  font-family: var(--numeric);
+}
+.opponents button:hover, .life-combat-head span button:hover { border-color: currentColor }
+.transfer { color: #b1cad9; font-size: 12px }
+.recall, #see-encounters, #encounter-focus button {
+  gap: 4px;
+  color: var(--mint);
+  font-size: 12px;
+  border-radius: 9px;
+  padding: 0 7px;
+  min-height: 28px;
+}
+.recall svg, #see-encounters svg { width: 15px; height: 15px }
+#encounter-focus, .life-combat-head { display: flex; align-items: center; gap: 10px; font-size: 12px }
+#encounter-focus {
+  margin-bottom: 3px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 9px;
+  background: #14354b88;
+  color: #cce4ee;
+}
+#see-encounters, #encounter-focus button { margin-left: auto }
+.life-encounters { margin: 14px 0 -4px; border-top: 1px solid var(--line); padding-top: 7px }
+.life-combat-head { color: var(--soft); margin-bottom: 6px }
+.life-combat-head strong { color: #d5ecf5; font-size: 14px; font-weight: 500 }
+.life-combat-head span button { margin-inline: 3px; min-height: 24px }
+.life-stats {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0,1fr));
+  gap: 8px 0;
+  margin-bottom: 14px;
+  text-align: center;
+  color: var(--soft);
+  font-size: 12px;
+}
+.life-stats span + span { border-left: 1px solid var(--line) }
+.life-stats b { display: block; color: #e6f7fa; font: 500 15px/1.5 var(--numeric) }
+.gene-table .social-changes { grid-column: span 2 }
+@media (max-width: 700px) {
+  #events .encounter-row { grid-template-columns: 62px 36px minmax(0,1fr) 58px; gap: 2px 4px; padding-block: 8px }
+  .opponents { gap: 4px }
+  .opponents button { padding-inline: 6px }
+  .transfer { grid-column: 3 / -1; font-size: 11px }
+  .recall { grid-column: 4; grid-row: 1; padding: 0 4px }
+  .life-combat-head { gap: 5px; flex-wrap: wrap }
+  .life-combat-head span button { padding-inline: 5px }
+  .life-stats { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  .life-stats span:nth-child(4), .gene-table .social-changes { border-left: none }
+  .life-combat-head strong, .life-stats b { font-size: 13px }
+  #see-encounters { padding: 0 4px }
+}
+@media (max-width: 370px) {
+  #events .encounter-row { grid-template-columns: 56px 30px minmax(0,1fr) 45px }
+  .opponents { gap: 2px }
+  .opponents button { padding-inline: 4px }
+  .recall svg, #see-encounters svg { display: none }
+}

@@ -1,3 +1,4 @@
+import { emptyCombat, type CombatStats } from './social.ts'
 import type { Creature, Genome, World } from './index.ts'
 import { FAMILY_COUNT, SETTING_MAX, TICKS_PER_SECOND } from './parameters.ts'
 import { weightsAtBirth } from './brain.ts'
@@ -17,6 +18,7 @@ export interface Life {
   length: number | null
   /** null for founders and V0.1 survivors initialized at migration. */
   mutation: number | null
+  combat: CombatStats | null
 }
 
 export interface Sample {
@@ -35,9 +37,12 @@ export interface Sample {
   meanSwim: number | null
   meanEffort: number | null
   families: number[]
+  chasing: number | null
+  fleeing: number | null
+  guarding: number | null
 }
 
-export const KINDS = ['start', 'upgrade', 'generation', 'lost', 'extinct', 'feed', 'light', 'mutation'] as const
+export const KINDS = ['start', 'upgrade', 'generation', 'lost', 'extinct', 'feed', 'light', 'mutation', 'bite', 'kill', 'block'] as const
 export type EventKind = typeof KINDS[number]
 
 export interface EventRecord {
@@ -47,12 +52,15 @@ export interface EventRecord {
   id?: number
   x?: number
   y?: number
+  target?: number
+  gain?: number
 }
 
 export interface History {
   start: number
   migrated: boolean
   motionSince: number | null
+  socialSince: number | null
   peakGeneration: number
   lives: Record<number, Life>
   events: EventRecord[]
@@ -64,7 +72,7 @@ export function birthRecord(c: Creature, tick: number, mutation: number | null):
   return {
     id: c.id, parentId: c.parentId, generation: c.generation, family: c.family,
     born: tick - c.age, died: null, meals: 0, genome: { ...c.genome },
-    segments: c.shape.links.length + 1, length: bodyLength(c.shape, c.genome.size), mutation,
+    segments: c.shape.links.length + 1, length: bodyLength(c.shape, c.genome.size), mutation, combat: emptyCombat(),
   }
 }
 
@@ -72,9 +80,13 @@ export function summarize(w: Pick<World, 'tick' | 'creatures' | 'food' | 'births
   const population = w.creatures.length
   const families: number[] = Array(FAMILY_COUNT).fill(0)
   let energy = 0, size = 0, speed = 0, sense = 0, maxGeneration = 0
+  let chasing = 0, fleeing = 0, guarding = 0
   let segments = 0, length = 0, swim = 0, effort = 0
   for (const c of w.creatures) {
     families[c.family]++
+    if (c.social.behavior === 'chase') chasing++
+    if (c.social.behavior === 'flee') fleeing++
+    if (c.social.behavior === 'guard') guarding++
     energy += c.energy
     size += c.genome.size
     speed += c.genome.speed
@@ -90,7 +102,7 @@ export function summarize(w: Pick<World, 'tick' | 'creatures' | 'food' | 'births
     tick: w.tick, population, food: w.food.length, births: w.births, deaths: w.deaths,
     maxGeneration, meanEnergy: mean(energy), meanSize: mean(size),
     meanSpeed: mean(speed), meanSense: mean(sense),
-    meanSegments: mean(segments), meanLength: mean(length), meanSwim: mean(swim), meanEffort: mean(effort), families,
+    meanSegments: mean(segments), meanLength: mean(length), meanSwim: mean(swim), meanEffort: mean(effort), families, chasing, fleeing, guarding,
   }
 }
 
@@ -99,7 +111,7 @@ export function startHistory(w: Omit<World, 'history'>, migrated: boolean): Hist
   const lives: Record<number, Life> = {}
   for (const c of w.creatures) lives[c.id] = birthRecord(c, w.tick, null)
   return {
-    start: w.tick, migrated, motionSince: migrated ? w.tick : null, peakGeneration: sample.maxGeneration, lives,
+    start: w.tick, migrated, motionSince: migrated ? w.tick : null, socialSince: migrated ? w.tick : null, peakGeneration: sample.maxGeneration, lives,
     events: [{ tick: w.tick, kind: migrated ? 'upgrade' : 'start', value: sample.population }],
     cadence: TICKS_PER_SECOND, samples: [sample],
   }

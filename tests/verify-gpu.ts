@@ -11,7 +11,7 @@ async function check() {
   const engine = await connectGPU(print)
   try {
     box.textContent = engine.adapter + '　硬件适配器'
-    print('校验通过　' + engine.checked + ' 份输入，记忆、运动意图和肌肉激励逐项相同')
+    print('校验通过　' + engine.checked + ' 份输入，记忆、邻居反应、运动意图和肌肉激励逐项相同')
     for (const seed of [42, 0, 4294967295]) {
       const gpu = createWorld(seed)
       const cpu = createWorld(seed)

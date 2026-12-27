@@ -1,6 +1,7 @@
 import { byId, elapsed, text } from './panels.ts'
 import { installChronicle } from './chronicle.ts'
 import { networkPlot } from './net-view.ts'
+import { drawSocial } from './social-view.ts'
 import { installBodyView } from './body-view.ts'
 import { beatHz } from './sim/body.ts'
 import { installAssay } from './assay-view.ts'
@@ -12,7 +13,8 @@ import { drawPortrait, FAMILIES } from './render/animals.ts'
 import { ancestors, archivedShape, archivedWeights, inheritsBody, familyIndex, type Life } from './sim/history.ts'
 import { MOTOR_COUNT, type Morphology } from './sim/morphology.ts'
 import { csvRows, type Report } from './sim/records.ts'
-import type { Creature, World } from './sim/index.ts'
+import { TICKS_PER_SECOND, type Creature, type World } from './sim/index.ts'
+import { archivedSocial, type SocialGenes } from './sim/social.ts'
 import { icon } from './icons.ts'
 
 type Page = 'history' | 'tree' | 'network' | 'body'
@@ -58,9 +60,10 @@ export function installDesk(actions: Actions) {
   let peoplePage = 0
   let chosenWeights: number[] | undefined
   let chosenShape: Morphology | undefined
+  let chosenSocial: SocialGenes | undefined
   let allAncestors = false
   let notice = 0
-  const chronicle = installChronicle(actions.current, id => { pick(id); switchPage('tree') }, t => replay.open(t))
+  const chronicle = installChronicle(actions.current, id => { pick(id); switchPage('tree') }, (t, life) => replay.open(t, life))
 
   function flash(message: string) {
     clearTimeout(notice)
@@ -113,6 +116,7 @@ export function installDesk(actions: Actions) {
     lastFamily = ''
     chosenWeights = undefined
     chosenShape = undefined
+    chosenSocial = undefined
     allAncestors = false
     refreshIndex()
     let position = filtered().findIndex(l => l.id === id)
@@ -128,16 +132,29 @@ export function installDesk(actions: Actions) {
     lastDraw = -Infinity
   }
 
+  function updateCombat(life: Life) {
+    const s = life.combat
+    if (!s) return
+    const duration = (ticks: number) => (ticks / TICKS_PER_SECOND).toFixed(ticks < TICKS_PER_SECOND ? 2 : 1) + ' s'
+    text('life-kills', s.kills)
+    text('life-bites', s.bites)
+    text('life-blocks', s.blocks)
+    text('life-chase', duration(s.chaseTicks))
+    text('life-flee', duration(s.fleeTicks))
+    text('life-guard', duration(s.guardTicks))
+  }
+
   function renderTree(w: World, life: Life, weights: number[]) {
     const { lives } = w.history
     const stamp = [life.id, life.died, w.births, w.deaths, allAncestors].join('/')
     if (lastFamily === stamp) {
       text('meals', life.meals)
+      updateCombat(life)
       return
     }
     lastFamily = stamp
     const path = ancestors(w.history, life.id)
-    plotGenes([...path, life])
+    const donor = plotGenes(w, [...path, life])
     const parent = path.at(-1)
     const childIds = index.children.get(life.id) ?? []
     const root = path[0] ?? life
@@ -148,6 +165,25 @@ export function installDesk(actions: Actions) {
       branch(path[0]) + more + path.slice(-3).map(branch).join('') : path.map(branch).join('') + more
     const missing = root.parentId !== null ? `<small>上溯至 #${root.parentId} 时缺少旧记录</small>` : ''
     const children = childIds.map(id => branch(lives[id])).join('')
+    const killer = life.combat?.killer
+    const outcome = killer ? `被 <button data-id="${killer}">#${killer}</button> 捕食` :
+      life.died === null ? '' : life.combat ? '能量耗尽' : '旧档无遭遇数据'
+    const combat = life.combat ? `
+      <div class="life-encounters">
+        <div class="life-combat-head">
+          <strong>遭遇记录</strong>
+          <span>${outcome}</span>
+          <button id="see-encounters">查看遭遇 ${icon('history')}</button>
+        </div>
+        <div class="life-stats" title="追逐、逃逸、防御按每一步的主要行为计时。同一时刻只计入一种。">
+          <span>捕食<b id="life-kills"></b></span>
+          <span title="包括致死命中">命中<b id="life-bites"></b></span>
+          <span>格挡<b id="life-blocks"></b></span>
+          <span>追逐<b id="life-chase"></b></span>
+          <span>逃逸<b id="life-flee"></b></span>
+          <span>防御<b id="life-guard"></b></span>
+        </div>
+      </div>` : ''
     byId('lineage').innerHTML = `
       <div class="family-numbers">
         <span>直接子代<b>${childIds.length}</b></span>
@@ -155,12 +191,14 @@ export function installDesk(actions: Actions) {
         <span>在世后代<b>${index.survivors.get(life.id) ?? 0}</b></span>
         <span>记录摄食<b id="meals">${life.meals}</b></span>
       </div>
+      ${combat}
       <div class="tree-diagram" style="--c:${color(life)}">
         <div class="relatives ancestors">${links || (life.parentId ? '' : '<small>初始个体</small>')}${missing}</div>
         <div class="focus-life">#${life.id}<small>第 ${life.generation} 代</small></div>
         <div class="relatives children">${children || '<small>暂无直接子代</small>'}</div>
       </div>
       <div class="tree-caption"><span>上方为祖先，下方为直接子代</span><span>● 存活　○ 已死亡</span></div>`
+    updateCombat(life)
     const inherited = parent && life.mutation !== null
     const changed = inherited ? archivedWeights(w, parent.id).filter((v, i) => v !== weights[i]).length : null
     const g = life.genome, p = parent?.genome
@@ -173,6 +211,12 @@ export function installDesk(actions: Actions) {
     const delta = ((chosenShape?.links.length ?? 0) - (prev?.links.length ?? 0)) * MOTOR_COUNT
     const structure = !prev ? '' : delta === 0 ? '节数不变' : delta > 0 ? '新增 14 个参数' : '减少 14 个参数'
     const rhythm = life.segments === null ? '—' : beatHz(g.speed).toFixed(2)
+    const socialChanges = donor?.weights.filter((weight, i) => chosenSocial?.weights[i] !== weight).length
+    const social = chosenSocial ? `
+        <div>颚力<b>${chosenSocial.jaw.toFixed(3)}</b>${relative(chosenSocial.jaw, donor?.jaw, 3)}</div>
+        <div>护甲<b>${chosenSocial.armor.toFixed(3)}</b>${relative(chosenSocial.armor, donor?.armor, 3)}</div>
+        <div class="social-changes">社交参数变化<b>${socialChanges === undefined ? '—' : socialChanges + ' / ' + chosenSocial.weights.length}</b>
+          <small>${donor ? '相对亲代' : '初始网络'}</small></div>` : ''
     byId('traits').innerHTML = `
       <div class="section-head"><h3>遗传性状</h3><span>${parent ? '相对亲代 #' + parent.id : '无亲代可对照'}</span></div>
       <div class="gene-table">
@@ -184,6 +228,7 @@ export function installDesk(actions: Actions) {
         <div>中枢参数变化<b>${changed === null ? '—' : changed + ' / ' + weights.length}</b><small>${life.mutation === null ? '初始权重' : '变异 ' + life.mutation + ' ×'}</small></div>
         <div>运动参数变化<b>${common ? mutations + ' / ' + common : '—'}</b><small>${common ? '共有的关节' : ''}</small></div>
         <div>运动参数总数<b>${motor?.length ?? '—'}</b><small>${structure}</small></div>
+        ${social}
       </div>`
   }
 
@@ -197,6 +242,7 @@ export function installDesk(actions: Actions) {
     if (!chosenWeights) {
       chosenWeights = live?.brain.weights ?? archivedWeights(world, selected)
       chosenShape = live?.shape ?? archivedShape(world, selected)
+      chosenSocial = live?.social.genes ?? archivedSocial(world, selected)
     }
     if (force || performance.now() - lastDraw >= 350) {
       lastDraw = performance.now()
@@ -206,13 +252,14 @@ export function installDesk(actions: Actions) {
       const info = life.died === null ? '存活 · 年龄 ' + elapsed(world.tick - life.born) : elapsed(life.died) + ' 死亡'
       text('specimen-info', elapsed(life.born) + ' 出生　' + info)
       button('locate').hidden = !live
-      button('replay-life').hidden = world.history.motionSince !== null
+      button('replay-life').hidden = world.history.socialSince !== null
       if (page === 'tree') renderTree(world, life, chosenWeights)
     }
-    drawPortrait(avatar, live ?? { ...life, shape: chosenShape })
+    drawPortrait(avatar, live ?? { ...life, shape: chosenShape, social: chosenSocial && { genes: chosenSocial } })
     if (page === 'body') anatomy.draw(world, life, chosenShape, live)
     if (page === 'network' && !assay.draw(world, life, chosenWeights)) {
       networkPlot(chosenWeights, live?.brain, actions.status().gpu)
+      drawSocial(world, life, live)
     }
   }
 
@@ -251,6 +298,9 @@ export function installDesk(actions: Actions) {
     byId('exports').hidden = !open
     button('report').setAttribute('aria-expanded', String(open))
   }
+  function revealEvents() {
+    byId('event-filter').parentElement!.scrollIntoView({ block: 'start' })
+  }
   byId('report').onclick = () => exportsOpen(!!byId('exports').hidden)
   dialog.onclick = event => {
     const target = event.target as HTMLElement
@@ -263,6 +313,11 @@ export function installDesk(actions: Actions) {
     }
     const node = target.closest<HTMLElement>('#individual [data-id]')
     if (node) { pick(Number(node.dataset.id)); draw(true) }
+    if (target.closest('#see-encounters')) {
+      chronicle.reset(true, selected)
+      switchPage('history')
+      revealEvents()
+    }
     if (target.closest('#more-ancestors')) { allAncestors = !allAncestors; draw(true) }
   }
   pageButtons.forEach(b => b.onclick = () => switchPage(b.dataset.page as Page))
@@ -295,7 +350,8 @@ export function installDesk(actions: Actions) {
   return {
     get visible() { return dialog.open },
     get replaying() { return replay.visible },
-    show(next: Page, id?: number) {
+    showEncounters(id?: number) { this.show('history', id, true) },
+    show(next: Page, id?: number, encounters = false) {
       const world = actions.current()
       const changed = source !== world
       if (changed) {
@@ -306,9 +362,9 @@ export function installDesk(actions: Actions) {
         selected = 0
       }
       const h = world.history
-      button('replay-world').hidden = h.motionSince !== null
-      byId('legacy').hidden = h.motionSince === null
-      if (h.motionSince !== null) text('legacy', '旧档迁移 · 分节运动始于 ' + elapsed(h.motionSince) +
+      button('replay-world').hidden = h.socialSince !== null
+      byId('legacy').hidden = h.socialSince === null
+      if (h.socialSince !== null) text('legacy', '旧档迁移 · 捕食与遭遇记录始于 ' + elapsed(h.socialSince) +
         (h.migrated ? '，早期祖系可能缺失' : '，保留原有族谱与中枢网络') + '。旧模型无法从头回放。')
       text('desk-seed', '种子 ' + world.seed)
       byId('desk-message').hidden = true
@@ -317,8 +373,9 @@ export function installDesk(actions: Actions) {
       dialog.showModal()
       const first = id ?? (selected || world.creatures.at(-1)?.id || world.nextCreatureId - 1)
       if (h.lives[first]) pick(first)
-      chronicle.reset()
+      chronicle.reset(encounters, encounters ? id : undefined)
       switchPage(next)
+      if (encounters) revealEvents()
     },
     hide() { dialog.close() },
     draw,

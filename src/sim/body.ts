@@ -76,7 +76,7 @@ export function moveBody(c: Creature, locked = false) {
   // The head is at the origin. Its mass and local drag keep even very
   // short, nearly straight postures well-conditioned.
   const mass = 3.6 * size * size
-  const moment = 1800 * size ** 3
+  const moment = 1800 * (size * size * size)
   let a = mass + .48 * shape.crown / 6, b = 0, d = mass + 4.7 * shape.crown / 6
   let m = 0, n = 0, f = moment + 150 * size ** 2
   let p = mass * body.forward, q = mass * body.lateral, r = moment * body.yaw

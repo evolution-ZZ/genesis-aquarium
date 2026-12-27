@@ -1,4 +1,4 @@
-import { parseWorld, serializeWorld } from './archive.ts'
+import { ARCHIVE_VERSION, ArchiveSizeError, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_MIB, parseWorld, serializeWorld } from './archive.ts'
 import { byId, elapsed, text } from './panels.ts'
 import type { World } from './sim/index.ts'
 
@@ -61,6 +61,8 @@ export function installBackups(current: () => World, restore: (w: World) => void
   let last = ''
   let db: IDBDatabase | undefined
   let busy = false
+  let warned = false
+  const usualNote = byId('backup-note').textContent
   try { autosave.checked = localStorage.getItem(preference) !== 'off' } catch { /* IDB may still work */ }
   autosave.onchange = () => {
     try { localStorage.setItem(preference, autosave.checked ? 'on' : 'off') } catch { /* current page only */ }
@@ -73,7 +75,7 @@ export function installBackups(current: () => World, restore: (w: World) => void
     for (const slot of slots.sort((a, b) => b.saved - a.saved)) {
       const item = document.createElement('button')
       const when = new Date(slot.saved).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-      item.textContent = (slot.version === 3 ? '' : '旧档 ') + '#' + slot.seed + ' · ' + elapsed(slot.tick)
+      item.textContent = (slot.version === ARCHIVE_VERSION ? '' : '旧档 ') + '#' + slot.seed + ' · ' + elapsed(slot.tick)
       const date = document.createElement('small')
       date.textContent = when
       item.title = '读取此本机存档'
@@ -85,8 +87,8 @@ export function installBackups(current: () => World, restore: (w: World) => void
           if (typeof json !== 'string') throw new Error('存档已被替换')
           restore(parseWorld(json))
           // Keep the source backup readable by the previous version.
-          if (slot.version === 3) session = slot.key
-          notify('已恢复本机进度，按空格继续')
+          if (slot.version === ARCHIVE_VERSION) session = slot.key
+          notify(slot.version === ARCHIVE_VERSION ? '已恢复本机进度，按空格继续' : '已迁移旧档，接下来会另存为新世界')
         } catch { notify('无法读取这份本机存档'); void refresh() }
       }
       list.append(item)
@@ -101,12 +103,25 @@ export function installBackups(current: () => World, restore: (w: World) => void
     busy = true
     button.disabled = true
     try {
-      await write(db, { version: 3, key: session, saved: Date.now(), seed: w.seed, tick: w.tick }, serializeWorld(w))
+      const json = serializeWorld(w)
+      await write(db, { version: ARCHIVE_VERSION, key: session, saved: Date.now(), seed: w.seed, tick: w.tick }, json)
+      if (w !== current()) return
       last = fingerprint
       await refresh()
-      if (manual) notify('已保存到本机')
-    } catch {
+      if (json.length > MAX_ARCHIVE_BYTES * .8) {
+        const note = `存档已达 ${Math.floor(json.length / 1048576)} MiB，上限 ${MAX_ARCHIVE_MIB} MiB，请及时导出 JSON 留存。`
+        text('backup-note', note)
+        if (manual || !warned) notify(note)
+        warned = true
+      } else if (manual) notify('已保存到本机')
+    } catch (error) {
+      if (w !== current()) return
       autosave.checked = false
+      if (error instanceof ArchiveSizeError) {
+        notify(error.message)
+        text('backup-note', error.message)
+        return
+      }
       notify('本机保存失败，请手动导出 JSON 存档')
       text('backup-note', '请检查浏览器存储权限和剩余空间。')
     } finally {
@@ -133,5 +148,7 @@ export function installBackups(current: () => World, restore: (w: World) => void
   return () => {
     session = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
     last = ''
+    warned = false
+    if (!autosave.disabled) text('backup-note', usualNote)
   }
 }

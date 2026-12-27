@@ -1,7 +1,8 @@
-import { sine, cosine } from './angles.ts'
+import { bearing, sine, cosine } from './angles.ts'
 import type { Creature, Food } from './index.ts'
 import { HEIGHT, MAX_ENERGY, WIDTH } from './parameters.ts'
-import { createGrid, nearbyFood } from './spatial.ts'
+import { createGrid, nearby, nearbyFood } from './spatial.ts'
+import { features, SOCIAL_COUNT, SOCIAL_INPUTS, SOCIAL_OUTPUTS, SOCIAL_FAN, SOCIAL_SCALE } from './social.ts'
 import { MAX_JOINTS, MAX_RATE, MOTOR_COUNT, MOTOR_FAN, MOTOR_SCALE } from './morphology.ts'
 
 export const INPUT_NAMES = ['食物方位', '食物朝向', '食物接近度', '边界方位', '边界接近度', '自身能量', '游速比例', '内部节律']
@@ -18,8 +19,10 @@ export const WEIGHTS = READOUT + OUTPUTS * (HIDDEN + 1)
 export const MOTOR_START = WEIGHTS + INPUTS + HIDDEN
 export const MOTOR_STRIDE = MOTOR_COUNT + 4
 export const MOTOR_OUT = HIDDEN + OUTPUTS
-export const IN_STRIDE = MOTOR_START + MAX_JOINTS * MOTOR_STRIDE
-export const OUT_STRIDE = MOTOR_OUT + MAX_JOINTS * 2
+export const SOCIAL_START = MOTOR_START + MAX_JOINTS * MOTOR_STRIDE
+export const SOCIAL_OUT = MOTOR_OUT + MAX_JOINTS * 2
+export const IN_STRIDE = SOCIAL_START + SOCIAL_COUNT + SOCIAL_INPUTS.length
+export const OUT_STRIDE = SOCIAL_OUT + SOCIAL_OUTPUTS.length
 
 export interface Brain {
   weights: number[]
@@ -30,6 +33,7 @@ export interface Brain {
 
 export interface Batch {
   count: number
+  targets?: number[]
   data: Int32Array<ArrayBuffer>
 }
 
@@ -88,18 +92,15 @@ export function newBrain(weights: number[]): Brain {
 
 function sense(c: Creature, f: Food | undefined, data: Int32Array, start: number) {
   const { x, y, angle, genome } = c
-  const relative = (dx: number, dy: number) => {
-    const diff = Math.atan2(dy, dx) - angle
-    return Math.atan2(sine(diff), cosine(diff))
-  }
+  const relative = (dx: number, dy: number) => bearing(dy, dx, angle)
   const food = f ? relative(f.x - x, f.y - y) : 0
   const wall = (d: number) => Math.max(0, 1 - d / 115)
   const dx = wall(x) - wall(WIDTH - x)
   const dy = wall(y) - wall(HEIGHT - y)
-  const near = Math.min(1, Math.hypot(dx, dy))
+  const near = Math.min(1, Math.sqrt(dx * dx + dy * dy))
   data[start] = signal(food / Math.PI)
   data[start + 1] = f ? signal(cosine(food)) : 0
-  data[start + 2] = f ? signal(1 - Math.hypot(f.x - x, f.y - y) / genome.sense) : 0
+  data[start + 2] = f ? signal(1 - Math.sqrt((f.x - x) ** 2 + (f.y - y) ** 2) / genome.sense) : 0
   data[start + 3] = signal(relative(dx, dy) / Math.PI * near * near)
   data[start + 4] = signal(near)
   data[start + 5] = signal(c.energy / MAX_ENERGY)
@@ -112,7 +113,8 @@ function sense(c: Creature, f: Food | undefined, data: Int32Array, start: number
 export function prepareBatch(creatures: Creature[], food: Food[], reuse?: Int32Array<ArrayBuffer>): Batch {
   const count = creatures.length
   const data = reuse && reuse.length >= count * IN_STRIDE ? reuse : new Int32Array(count * IN_STRIDE)
-  const grid = createGrid(food)
+  const grid = createGrid(food), animals = createGrid(creatures)
+  const targets: number[] = []
   for (let i = 0; i < count; i++) {
     const c = creatures[i]
     const base = i * IN_STRIDE
@@ -131,8 +133,26 @@ export function prepareBatch(creatures: Creature[], food: Food[], reuse?: Int32A
       pos += MOTOR_STRIDE
     }
     data.fill(0, pos, base + IN_STRIDE)
+    const radius = c.genome.sense
+    let best = Infinity, other: Creature | undefined
+    // Prefer nearby neighbours with mild hysteresis to avoid switching at
+    // every crossing. No preference for lineage, size or predatory status.
+    nearby(animals, c, radius, a => {
+      if (a.id === c.id) return
+      const d2 = (a.x - c.x) ** 2 + (a.y - c.y) ** 2
+      if (d2 > radius ** 2) return
+      const score = d2 * (c.social.target === a.id ? .68 : 1)
+      if (score < best || (score === best && other && a.id < other.id)) { best = score; other = a }
+    })
+    targets.push(other?.id ?? 0)
+    if (other) {
+      const start = base + SOCIAL_START
+      data.set(c.social.genes.weights, start)
+      const obs = features(c, other, data[base + WEIGHTS + 2] / UNIT)
+      for (let j = 0; j < obs.length; j++) data[start + SOCIAL_COUNT + j] = signal(obs[j])
+    }
   }
-  return { data, count }
+  return { data, count, targets }
 }
 
 // Clipped linear activation. The absolute largest dot product is
@@ -153,6 +173,17 @@ export function inferCPU({ count, data }: Batch, out: Int32Array = new Int32Arra
       out[dst + HIDDEN + a] = clip(Math.trunc((sum + data[w++] * UNIT) / WEIGHT), UNIT)
     }
     if (centralOnly) continue
+    const social = i * IN_STRIDE + SOCIAL_START
+    for (let k = 0; k < SOCIAL_OUTPUTS.length; k++) {
+      const row = social + k * SOCIAL_FAN
+      let sum = data[row + SOCIAL_FAN - 1] * UNIT
+      for (let j = 0; j < SOCIAL_FAN - 1; j++) sum += data[row + j] * data[social + SOCIAL_COUNT + j]
+      out[dst + SOCIAL_OUT + k] = Math.max(k < 2 ? -UNIT : 0, Math.min(UNIT, Math.trunc(sum / SOCIAL_SCALE)))
+    }
+    const focus = out[dst + SOCIAL_OUT + 2]
+    const turn = out[dst + HIDDEN], drive = out[dst + HIDDEN + 1]
+    out[dst + HIDDEN] = Math.trunc((turn * (UNIT - focus) + out[dst + SOCIAL_OUT] * focus) / UNIT)
+    out[dst + HIDDEN + 1] = clip(drive + Math.trunc(out[dst + SOCIAL_OUT + 1] * focus / UNIT), UNIT)
     for (let j = 0; j < MAX_JOINTS; j++) {
       const start = i * IN_STRIDE + MOTOR_START + j * MOTOR_STRIDE
       for (let side = 0; side < 2; side++) {
@@ -170,6 +201,16 @@ export function inferCPU({ count, data }: Batch, out: Int32Array = new Int32Arra
 export function applyBatch(creatures: Creature[], batch: Batch, out: Int32Array) {
   for (let i = 0; i < creatures.length; i++) {
     const brain = creatures[i].brain
+    const s = creatures[i].social, target = batch.targets?.[i] || null
+    if (s.target !== target) s.trend = 0
+    s.target = target
+    for (let k = 0; k < SOCIAL_INPUTS.length; k++) s.inputs[k] = batch.data[i * IN_STRIDE + SOCIAL_START + SOCIAL_COUNT + k]
+    const row = i * OUT_STRIDE + SOCIAL_OUT
+    s.turn = out[row] / UNIT
+    s.drive = out[row + 1] / UNIT
+    s.focus = out[row + 2] / UNIT
+    s.bite = out[row + 3] / UNIT
+    s.guard = out[row + 4] / UNIT
     const start = i * IN_STRIDE + WEIGHTS
     for (let j = 0; j < INPUTS; j++) brain.inputs[j] = batch.data[start + j]
     for (let h = 0; h < HIDDEN; h++) brain.memory[h] = out[i * OUT_STRIDE + h]

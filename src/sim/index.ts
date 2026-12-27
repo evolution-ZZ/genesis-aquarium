@@ -6,10 +6,12 @@ import {
 } from './parameters.ts'
 import {
   newBrain, weightsAtBirth, BRAIN_PERIOD, UNIT, prepareBatch, inferCPU, applyBatch,
-  IN_STRIDE, OUT_STRIDE, MOTOR_OUT, type Brain, type InferenceEngine,
+  IN_STRIDE, OUT_STRIDE, MOTOR_OUT, SOCIAL_OUT, type Brain, type InferenceEngine,
 } from './brain.ts'
 import { recordBirth, recordStep, startHistory, type History } from './history.ts'
 import { metabolicRate, moveBody, newBody, type Body } from './body.ts'
+import { newSocial, socialGenes, type Social } from './social.ts'
+import { encounters } from './encounters.ts'
 import { shapeAtBirth, type Morphology } from './morphology.ts'
 
 export * from './parameters.ts'
@@ -48,6 +50,7 @@ export interface Creature {
   brain: Brain
   shape: Morphology
   body: Body
+  social: Social
 }
 
 /** Everything needed to resume simulation is plain, serializable state. */
@@ -149,6 +152,7 @@ export function createWorld(seed = 42): World {
       genome,
       brain: newBrain(weightsAtBirth(world.seed, i + 1)),
       shape, body: newBody(shape, i + 1),
+      social: newSocial(socialGenes(world.seed, i + 1)),
     })
   }
   growFood(world, INITIAL_FOOD)
@@ -185,6 +189,7 @@ function offspring(world: World, parent: Creature): Creature {
     genome,
     brain: newBrain(weightsAtBirth(world.seed, id, parent.brain.weights, world.settings.mutation)),
     shape, body: newBody(shape, id),
+    social: newSocial(socialGenes(world.seed, id, parent.social.genes, world.settings.mutation)),
   }
   recordBirth(world, child)
   return child
@@ -213,13 +218,16 @@ function physics(world: World): void {
     if (target && (target.x - c.x) ** 2 + (target.y - c.y) ** 2 <= (13 * size) ** 2) {
       consumed.add(target.id)
       world.history.lives[c.id].meals++
-      c.energy = Math.min(MAX_ENERGY, c.energy + FOOD_ENERGY)
+      c.energy = Math.min(MAX_ENERGY, c.energy + FOOD_ENERGY * (1 - .14 * c.social.genes.jaw ** 2))
     }
+  }
+  encounters(world)
+  for (const c of world.creatures) {
     if (c.energy <= 0) {
       world.deaths++
       world.history.lives[c.id].died = world.tick
       deadFamilies |= 1 << c.family
-    } else if (c.energy >= BIRTH_THRESHOLD && c.age >= 8 * size * TICKS_PER_SECOND
+    } else if (c.energy >= BIRTH_THRESHOLD && c.age >= 8 * c.genome.size * TICKS_PER_SECOND
       && world.creatures.length + newborns.length < MAX_CREATURES) {
       newborns.push(offspring(world, c))
     }
@@ -264,7 +272,7 @@ export async function stepAccelerated(
       try {
         out = await engine.predict(batch)
         if (out.length !== batch.count * OUT_STRIDE || out.some((v, k) =>
-          Math.abs(v) > UNIT || (k % OUT_STRIDE >= MOTOR_OUT && v < 0))) {
+          Math.abs(v) > UNIT || (k % OUT_STRIDE >= MOTOR_OUT && ![SOCIAL_OUT, SOCIAL_OUT + 1].includes(k % OUT_STRIDE) && v < 0))) {
           throw new Error('GPU 输出无效')
         }
       } catch (reason) {

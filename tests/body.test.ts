@@ -4,7 +4,7 @@ import { parseWorld, serializeWorld } from '../src/archive.ts'
 import { poseOf } from '../src/render/animals.ts'
 import { MAX_SWIM, MAX_YAW, moveBody, spine } from '../src/sim/body.ts'
 import {
-  applyBatch, HIDDEN, inferCPU, MOTOR_OUT, OUT_STRIDE, prepareBatch, READOUT, UNIT, WEIGHT,
+  applyBatch, HIDDEN, inferCPU, MOTOR_OUT, OUT_STRIDE, prepareBatch, READOUT, SOCIAL_OUT, UNIT, WEIGHT,
 } from '../src/sim/brain.ts'
 import {
   archivedShape, archivedWeights, configure, inheritedBodies, type Life,
@@ -60,7 +60,7 @@ test('运动神经元只激励对应的肌肉，反馈来自真实关节角和�
   assert.equal(joint.exciteR, .25)
   assert.equal(joint.left, 0)
   for (let i = 0; i < creatures.length; i++) {
-    assert.ok(out.subarray(i * OUT_STRIDE + MOTOR_OUT + (i ? 0 : 2), (i + 1) * OUT_STRIDE).every(v => !v))
+    assert.ok(out.subarray(i * OUT_STRIDE + MOTOR_OUT + (i ? 0 : 2), i * OUT_STRIDE + SOCIAL_OUT).every(v => !v))
   }
   moveBody(c)
   assert.ok(joint.left > joint.right && joint.left < .5 && joint.right > 0)
@@ -153,10 +153,10 @@ test('五分钟样本能重建已故祖先和变节子代，亲子交换试验�
   const edits = timeline(w.history).filter(e => e.kind === 'morph')
   assert.ok(edits.some(e => e.id === 191 && e.value === 1))
   assert.ok(edits.some(e => e.value === -1))
-  assert.equal(lives[191].parentId, 185)
+  assert.equal(lives[191].parentId, 167)
   assert.equal(lives[191].died, null)
   const runs = swimTrials(w, 191, 60)
-  assert.deepEqual(runs.map(t => t.tick), [69, 33, 169, 47, 240, 240])
+  assert.deepEqual(runs.map(t => t.tick), [68, 28, 182, 51, 240, 240])
   assert.deepEqual(runs, swimTrials(parseWorld(json), 191, 60))
   const past = swimTrials(w, 55, 135)
   assert.notEqual(lives[55].died, null)
@@ -186,9 +186,13 @@ test('V0.2 迁移保留中枢与历史，仅给存活者初始化身体，此后
   const old = JSON.parse(serializeWorld(original))
   old.version = 2
   delete old.world.history.motionSince
+  delete old.world.history.socialSince
+  old.world.history.events = old.world.history.events.filter(({kind}: {kind: string}) =>
+    !['kill', 'bite', 'block'].includes(kind))
   for (const life of Object.values(old.world.history.lives) as Partial<Life>[]) {
     delete life.segments
     delete life.length
+    delete life.combat
   }
   for (const sample of old.world.history.samples) {
     for (const key of ['meanSegments', 'meanLength', 'meanSwim', 'meanEffort']) delete sample[key]
@@ -197,6 +201,7 @@ test('V0.2 迁移保留中枢与历史，仅给存活者初始化身体，此后
     c.speed = Math.min(c.speed, c.genome.speed)
     delete c.shape
     delete c.body
+    delete c.social
   }
   const w = parseWorld(JSON.stringify(old))
   assert.equal(w.history.motionSince, w.tick)

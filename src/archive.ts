@@ -1,11 +1,15 @@
 import {
   HEIGHT, INITIAL_CREATURES, INITIAL_FOOD, MAX_CREATURES, MAX_ENERGY, MAX_FOOD,
   WIDTH, FAMILY_COUNT, SETTING_MAX, TRAITS, TICKS_PER_SECOND,
-  type Creature, type Food, type Genome, type World,
-} from './sim/index.ts'
-import { HIDDEN, INPUTS, MAX_WEIGHT, newBrain, OUTPUTS, UNIT, WEIGHTS, weightsAtBirth } from './sim/brain.ts'
+} from './sim/parameters.ts'
+import type { Creature, Food, Genome, World } from './sim/index.ts'
+import { BRAIN_PERIOD, HIDDEN, INPUTS, MAX_WEIGHT, newBrain, OUTPUTS, UNIT, WEIGHTS, weightsAtBirth } from './sim/brain.ts'
 import { inheritedBodies, inheritedNetworks, KINDS, MAX_SAMPLES, startHistory, type EventKind, type EventRecord, type History, type Sample } from './sim/history.ts'
 import { MAX_SWIM, MAX_YAW, newBody, type Body } from './sim/body.ts'
+import {
+  BEHAVIORS, COOLDOWN, SOCIAL_BOUND, SOCIAL_COUNT, SOCIAL_INPUTS,
+  emptyCombat, inheritedSocial, newSocial, socialGenes, type Behavior, type Social,
+} from './sim/social.ts'
 import {
   CROWN, LINK_TRAITS, MAX_JOINTS, MAX_RATE, MIN_JOINTS, MOTOR_BOUND, MOTOR_COUNT,
   bodyLength, shapeAtBirth, type Morphology,
@@ -14,19 +18,20 @@ import {
 export const MAX_ARCHIVE_MIB = 128
 export const MAX_ARCHIVE_BYTES = MAX_ARCHIVE_MIB * 1024 * 1024
 const FORMAT = 'genesis-world'
-const VERSION = 3
+export const ARCHIVE_VERSION = 4
+export class ArchiveSizeError extends Error {}
 const UINT32_MAX = 0xffff_ffff
 
 function sizeCheck(text: string) {
   // Most snapshots consist entirely of ASCII numbers and field names.
   if (text.length > MAX_ARCHIVE_BYTES ||
     (text.length > MAX_ARCHIVE_BYTES / 3 && new TextEncoder().encode(text).length > MAX_ARCHIVE_BYTES)) {
-    throw new Error(`存档超过 ${MAX_ARCHIVE_MIB} MiB，请先导出历史记录。`)
+    throw new ArchiveSizeError(`存档超过 ${MAX_ARCHIVE_MIB} MiB，无法保存完整世界。可在演化档案中导出 CSV 数据。`)
   }
 }
 
 export function serializeWorld(world: World): string {
-  const text = JSON.stringify({ format: FORMAT, version: VERSION, world })
+  const text = JSON.stringify({ format: FORMAT, version: ARCHIVE_VERSION, world })
   sizeCheck(text)
   return text
 }
@@ -71,6 +76,28 @@ function readBrain(value: unknown) {
     inputs: vector(b.inputs, INPUTS, -UNIT, UNIT),
     memory: vector(b.memory, HIDDEN, -UNIT, UNIT),
     action: vector(b.action, OUTPUTS, -UNIT, UNIT),
+  }
+}
+
+function readSocial(value: unknown, id: number, nextId: number): Social {
+  const s = record(value)
+  const g = record(s.genes)
+  const genes = {
+    jaw: numeric(g.jaw, 0, 1),
+    armor: numeric(g.armor, 0, 1),
+    weights: vector(g.weights, SOCIAL_COUNT, -SOCIAL_BOUND, SOCIAL_BOUND),
+  }
+  const target = s.target === null ? null : integer(s.target, 1, nextId - 1)
+  const behavior = s.behavior as Behavior
+  check(target !== id && BEHAVIORS.includes(behavior))
+  return {
+    genes, target,
+    inputs: vector(s.inputs, SOCIAL_INPUTS.length, -UNIT, UNIT),
+    turn: numeric(s.turn, -1, 1), drive: numeric(s.drive, -1, 1),
+    focus: numeric(s.focus, 0, 1), bite: numeric(s.bite, 0, 1),
+    guard: numeric(s.guard, 0, 1), pain: numeric(s.pain, 0, 1),
+    cooldown: integer(s.cooldown, 0, COOLDOWN),
+    trend: integer(s.trend, -30, 30), behavior,
   }
 }
 
@@ -126,7 +153,8 @@ function readEntities<T extends Food>(
 
 type Base = Omit<World, 'history'>
 
-function sampleAt(value: unknown, tick: number, w: Base, motionSince: number | null, v2: boolean): Sample {
+function sampleAt(value: unknown, tick: number, w: Base, motionSince: number | null,
+  socialSince: number | null, version: number): Sample {
   const s = record(value)
   const population = integer(s.population, 0, MAX_CREATURES)
   const births = integer(s.births, 0, w.births)
@@ -134,7 +162,15 @@ function sampleAt(value: unknown, tick: number, w: Base, motionSince: number | n
   const families = vector(s.families, FAMILY_COUNT, 0, MAX_CREATURES)
   check(tick <= w.tick && s.tick === tick && population === INITIAL_CREATURES + births - deaths)
   check(families.reduce((a, b) => a + b) === population)
-  const unavailable = v2 || (motionSince !== null && tick <= motionSince && s.meanSegments === null)
+  const unavailable = version === 2 || (motionSince !== null && tick <= motionSince && s.meanSegments === null)
+  // V1 starts a new log at migration. In V2/V3 the sample at that exact
+  // tick, if present, belongs to the old world and has no interaction data.
+  const old = version < 4 || (socialSince !== null && (tick < socialSince || (tick === socialSince && s.chasing === null)))
+  if (old && version === 4) check(s.chasing === null && s.fleeing === null && s.guarding === null)
+  const chasing = old ? null : integer(s.chasing, 0, population)
+  const fleeing = old ? null : integer(s.fleeing, 0, population)
+  const guarding = old ? null : integer(s.guarding, 0, population)
+  check((chasing ?? 0) + (fleeing ?? 0) + (guarding ?? 0) <= population)
   return {
     tick, population, food: integer(s.food, 0, MAX_FOOD), births, deaths,
     maxGeneration: integer(s.maxGeneration, population ? 1 : 0, population ? births + 1 : 0),
@@ -146,27 +182,32 @@ function sampleAt(value: unknown, tick: number, w: Base, motionSince: number | n
     meanLength: unavailable ? null : numeric(s.meanLength, 0, 132),
     meanSwim: unavailable ? null : numeric(s.meanSwim, 0, MAX_SWIM),
     meanEffort: unavailable ? null : numeric(s.meanEffort, 0, 50), families,
+    chasing, fleeing, guarding,
   }
 }
 
-function readHistory(value: unknown, w: Base, v2: boolean): History {
+function readHistory(value: unknown, w: Base, version: number): History {
+  const v2 = version === 2
   const h = record(value)
   const start = integer(h.start, 0, w.tick)
   const migrated = h.migrated
   const motionSince = v2 ? w.tick : h.motionSince === null ? null : integer(h.motionSince, start, w.tick)
+  const socialSince = version < 4 ? w.tick : h.socialSince === null ? null : integer(h.socialSince, motionSince ?? start, w.tick)
+  check(motionSince === null || socialSince !== null)
   check(!migrated || motionSince !== null)
   check(typeof migrated === 'boolean' && (migrated || start === 0))
   const cadence = integer(h.cadence, TICKS_PER_SECOND)
   check(Number.isInteger(Math.log2(cadence / TICKS_PER_SECOND)))
   check(Array.isArray(h.samples) && h.samples.length <= MAX_SAMPLES)
   check(h.samples.length === Math.floor((w.tick - start) / cadence) + 1)
-  const samples = h.samples.map((s, i) => sampleAt(s, start + i * cadence, w, motionSince, v2))
+  const samples = h.samples.map((s, i) => sampleAt(s, start + i * cadence, w, motionSince, socialSince, version))
   const first = samples[0]
   if (!migrated) check(first.births === 0 && first.deaths === 0)
   const lives: History['lives'] = {}
   const initialLastId = INITIAL_CREATURES + first.births
   let count = 0, living = 0, peakGeneration = 0, lastBirth = start
-  for (const [key, raw] of Object.entries(record(h.lives))) {
+  const rawLives = record(h.lives)
+  for (const [key, raw] of Object.entries(rawLives)) {
     const l = record(raw)
     const id = integer(l.id, 1, w.nextCreatureId - 1)
     check(key === String(id))
@@ -195,7 +236,19 @@ function readHistory(value: unknown, w: Base, v2: boolean): History {
     if (absent && !v2) check(l.segments === null && l.length === null)
     const segments = absent ? null : initial ? initial.links.length + 1 : integer(l.segments, MIN_JOINTS + 1, MAX_JOINTS + 1)
     const length = absent ? null : initial ? bodyLength(initial, genome.size) : numeric(l.length, 1, 132)
-    lives[id] = { id, parentId, generation, family, born, died, meals, genome, segments, length, mutation }
+    const combat = socialSince !== null && died !== null && died <= socialSince ? null : emptyCombat()
+    if (version === 4) {
+      if (!combat) check(l.combat === null)
+      else {
+        const stats = record(l.combat)
+        const duration = (died ?? w.tick) - Math.max(born, socialSince ?? 0)
+        combat.chaseTicks = integer(stats.chaseTicks, 0, duration)
+        combat.fleeTicks = integer(stats.fleeTicks, 0, duration)
+        combat.guardTicks = integer(stats.guardTicks, 0, duration)
+        check(combat.chaseTicks + combat.fleeTicks + combat.guardTicks <= duration)
+      }
+    }
+    lives[id] = { id, parentId, generation, family, born, died, meals, genome, segments, length, mutation, combat }
     if (died === null) living++
     peakGeneration = Math.max(peakGeneration, generation)
     count++
@@ -215,13 +268,28 @@ function readHistory(value: unknown, w: Base, v2: boolean): History {
     check(life.segments === shape.links.length + 1 && life.length === bodyLength(shape, life.genome.size))
     if (life.died === null) check(JSON.stringify(shape) === JSON.stringify(w.creatures[nextLiving++].shape))
   }
+  nextLiving = 0
+  for (const { life, genes } of inheritedSocial(w.seed, lives, socialSince)) {
+    if (life.died === null) {
+      const c = w.creatures[nextLiving++]
+      check(c.id === life.id && JSON.stringify(genes) === JSON.stringify(c.social.genes))
+    }
+  }
+  check(nextLiving === w.creatures.length)
   for (const c of w.creatures) {
     const l = lives[c.id]
+    if (c.social.target !== null) {
+      // The last decision is valid until the next control tick even when
+      // the observed animal has since died.
+      const target = lives[c.social.target]
+      check(target?.combat && (target.died === null || w.tick - target.died < BRAIN_PERIOD))
+    }
     check(l && l.died === null && l.born === w.tick - c.age && l.parentId === c.parentId &&
       l.generation === c.generation && l.family === c.family && l.genome.size === c.genome.size &&
       l.genome.speed === c.genome.speed && l.genome.sense === c.genome.sense)
   }
   check(Array.isArray(h.events) && h.events.length > 0)
+  const lastStrike = new Map<number, number>()
   let previous = start
   const events = h.events.map((raw, i): EventRecord => {
     const e = record(raw)
@@ -236,6 +304,31 @@ function readHistory(value: unknown, w: Base, v2: boolean): History {
       check(lives[id]?.born === tick && lives[id].generation === e.value)
       return { tick, kind, value: lives[id].generation, id }
     }
+    if (kind === 'bite' || kind === 'kill' || kind === 'block') {
+      const id = integer(e.id, 1, w.nextCreatureId - 1)
+      const target = integer(e.target, 1, w.nextCreatureId - 1)
+      const a = lives[id], b = lives[target]
+      check(id !== target && a?.combat && b?.combat && tick > (socialSince ?? 0))
+      check(a.born < tick && b.born < tick && tick <= (a.died ?? w.tick) && tick <= (b.died ?? w.tick))
+      check(tick - (lastStrike.get(id) ?? -COOLDOWN) >= COOLDOWN)
+      lastStrike.set(id, tick)
+      const value = numeric(e.value, 0, MAX_ENERGY)
+      const gain = numeric(e.gain, 0, value)
+      check(kind === 'block' ? value === 0 : value > 0)
+      check(a.died !== tick || gain === 0)
+      // Simultaneous bites are allowed, including two individuals killing
+      // one another. Each victim can still have at most one recorded killer.
+      if (kind === 'block') b.combat.blocks++
+      else {
+        a.combat.bites++
+        if (kind === 'kill') {
+          check(b.died === tick && b.combat.killer === null)
+          b.combat.killer = id
+          a.combat.kills++
+        }
+      }
+      return { tick, kind, id, value, target, gain }
+    }
     if (kind === 'feed') return {
       tick, kind, value: integer(e.value, 1, MAX_FOOD),
       x: numeric(e.x, 0, WIDTH), y: numeric(e.y, 0, HEIGHT),
@@ -244,7 +337,19 @@ function readHistory(value: unknown, w: Base, v2: boolean): History {
     const max = kind === 'lost' ? FAMILY_COUNT - 1 : kind === 'extinct' ? 0 : MAX_CREATURES
     return { tick, kind, value: integer(e.value, 0, max) }
   })
-  return { start, migrated, motionSince, peakGeneration, lives, events, cadence, samples }
+  // Never accept a ledger that contradicts the actual encounters, even for
+  // individuals that no longer have a live body in the world.
+  for (const c of w.creatures) {
+    const since = w.tick - (lastStrike.get(c.id) ?? -COOLDOWN)
+    check(c.social.cooldown === Math.max(0, COOLDOWN - since))
+  }
+  if (version === 4) for (const { id, combat } of Object.values(lives)) {
+    if (!combat) continue
+    const stats = record(record(rawLives[id]).combat)
+    check(combat.bites === stats.bites && combat.kills === stats.kills &&
+      combat.blocks === stats.blocks && combat.killer === stats.killer)
+  }
+  return { start, migrated, motionSince, socialSince, peakGeneration, lives, events, cadence, samples }
 }
 
 /** Never merge untrusted data into a live simulation. V1 survivors have no
@@ -261,7 +366,8 @@ export function parseWorld(text: string): World {
   if (archive.format !== FORMAT) throw new Error('请选择由创生导出的世界存档。')
   const legacy = archive.version === 1
   const v2 = archive.version === 2
-  if (!legacy && !v2 && archive.version !== VERSION) throw new Error('当前版本不支持此存档格式。')
+  const version = archive.version
+  if (version !== 1 && version !== 2 && version !== 3 && version !== ARCHIVE_VERSION) throw new Error('当前版本不支持此存档格式。')
   const w = record(archive.world)
   const settings = record(w.settings)
   const seed = integer(w.seed, 0, UINT32_MAX)
@@ -295,6 +401,7 @@ export function parseWorld(text: string): World {
       genome,
       brain: legacy ? newBrain(weightsAtBirth(seed, pos.id)) : readBrain(c.brain),
       shape, body,
+      social: version < 4 ? newSocial(socialGenes(seed, pos.id)) : readSocial(c.social, pos.id, nextCreatureId),
     }
   })
   check(creatures.length === INITIAL_CREATURES + births - deaths)
@@ -307,5 +414,5 @@ export function parseWorld(text: string): World {
       mutation: numeric(settings.mutation, 0, SETTING_MAX.mutation),
     },
   }
-  return { ...base, history: legacy ? startHistory(base, true) : readHistory(w.history, base, v2) }
+  return { ...base, history: legacy ? startHistory(base, true) : readHistory(w.history, base, version) }
 }

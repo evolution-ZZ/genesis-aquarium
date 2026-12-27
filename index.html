@@ -4,13 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <meta name="theme-color" content="#041822" />
-  <meta name="description" content="观察 50 只电子生物靠神经网络和肌肉游动、觅食、繁衍。追踪族谱，回看祖先，交换身体和神经做一次试游。" />
-  <title>创生 Genesis · 电子生态缸 V0.3</title>
+  <meta name="description" content="观察 50 只电子生物靠神经网络和肌肉游动、觅食、繁衍。追踪捕食、追逃和防御，回看祖先，比较亲子的神经响应。" />
+  <title>创生 Genesis · 电子生态缸 V0.4</title>
   <link rel="icon" type="image/svg+xml" href="./src/logo.svg?inline" />
   <link rel="stylesheet" href="./src/style.css" />
   <link rel="stylesheet" href="./src/desk.css" />
   <link rel="stylesheet" href="./src/replay.css" />
   <link rel="stylesheet" href="./src/body.css" />
+  <link rel="stylesheet" href="./src/encounters.css" />
+  <link rel="stylesheet" href="./src/social.css" />
 </head>
 <body>
   <canvas id="ocean" aria-label="二维生态缸，点击生物查看个体，滚轮缩放，拖动平移">请在支持 Canvas 的浏览器中打开。</canvas>
@@ -18,7 +20,7 @@
     <header>
       <div class="brand">
         <img src="./src/logo.svg?inline" width="46" height="46" alt="" />
-        <h1>创生<small>GENESIS 0.3</small></h1>
+        <h1>创生<small>GENESIS 0.4</small></h1>
         <i class="divider"></i>
         <button id="world" data-open="archive" title="世界管理与存档" aria-label="世界管理与存档"><span id="world-name">初生海域</span><i data-icon="down"></i></button>
       </div>
@@ -35,6 +37,9 @@
       </nav>
     </header>
 
+    <button id="live-contact" class="glass" title="查看双方与交手前的回放" aria-label="遭遇记录">
+      <i data-icon="radar"></i><span>遭遇</span><b id="last-contact"></b><small>›</small>
+    </button>
     <section id="archive" hidden class="glass panel" aria-label="世界管理">
       <h2><i data-icon="waves"></i>世界管理<button class="icon close" aria-label="关闭"><i data-icon="close"></i></button></h2>
       <div class="row muted">当前种子<b id="seed"></b></div>
@@ -44,15 +49,15 @@
         <input id="file" type="file" accept=".json,application/json" hidden />
       </div>
       <button class="wide" id="sample"><i data-icon="spine"></i><span id="sample-label">体验 5 分钟演化样本</span></button>
-      <p>观察 #191 多出的一节身体，试试与亲代交换神经后游得怎样。</p>
+      <p>从一场真实遭遇开始，回看捕食、咬击和格挡。</p>
       <div class="resources">
-        <a id="offline" hidden href="./index.html" download="Genesis-V0.3.0.html">下载单文件离线版</a>
+        <a id="offline" hidden href="./index.html" download="Genesis-V0.4.0.html">下载单文件离线版</a>
         <a href="https://github.com/evolution-ZZ/genesis-aquarium" rel="noopener noreferrer" target="_blank">GitHub · 玩法与源码 ↗</a>
       </div>
       <hr />
       <label class="switch">每分钟自动保存到本机<input type="checkbox" id="autosave" checked /></label>
       <button class="wide" id="checkpoint"><i data-icon="save"></i>保存到本机</button>
-      <p id="backup-note">本机保留最近 3 个 V0.3 世界。跨设备请导出存档。</p>
+      <p id="backup-note">本机保留最近 3 个 V0.4 世界。跨设备请导出存档。</p>
       <div id="backups"></div>
       <hr />
       <form id="create">
@@ -70,7 +75,7 @@
       <p>光照决定食物补充速度。调至零时仅保留现有食物和手动投喂。</p>
       <label for="mutation">变异幅度<output id="mutation-value"></output></label>
       <input type="range" id="mutation" min="0" max="3" step="0.05" value="1" />
-      <p>控制后代体节增减、肌力、关节与神经权重的变异。调至零可关闭变异。</p>
+      <p>控制后代体节、肌力、颚力、护甲和神经权重的变异。调至零可关闭变异。</p>
       <hr />
       <label class="switch">WebGPU 神经推理<input type="checkbox" id="use-gpu" /></label>
       <p id="gpu-note" role="status">当前使用 CPU。小种群通常用 CPU 更快，启用后会先校验硬件计算结果。</p>
@@ -92,6 +97,8 @@
       <hr />
       <div class="row">各色群体<span class="muted">个体数</span></div>
       <div id="families"></div>
+      <div id="actions-now" class="columns"><span>追逐<b id="chasing"></b></span><span>逃逸<b id="fleeing"></b></span><span>防御<b id="guarding"></b></span></div>
+      <button class="wide" id="stats-encounters"><i data-icon="radar"></i>遭遇记录</button>
       <button class="wide" id="stats-history"><i data-icon="history"></i>查看演化历史</button>
     </section>
 
@@ -101,6 +108,8 @@
         <canvas id="portrait" width="200" height="148"></canvas>
         <div><strong id="identity"></strong><span class="muted" id="heritage"></span></div>
       </div>
+      <button id="see-social" title="查看邻居感知与遗传权重"><i data-icon="radar"></i><b id="behavior"></b><span id="target"></span><small>›</small></button>
+      <div id="weapons"><span>张颚 <b id="open-jaw"></b></span><span>防御 <b id="shield"></b></span><span>捕食 <b id="kills"></b></span></div>
       <button class="wide" id="see-body"><i data-icon="spine"></i>身体结构与肌肉</button>
       <div class="buttons">
         <button id="see-network"><i data-icon="network"></i>神经网络</button>
@@ -166,6 +175,7 @@
         <div id="exports" hidden>
           <button data-report="history">演化趋势</button>
           <button data-report="lineage">个体族谱</button>
+          <button data-report="social">行为与社交神经</button>
           <button data-report="motion">体节与神经</button>
           <button data-report="weights">神经权重</button>
           <button data-report="events">全部事件</button>
@@ -189,6 +199,9 @@
             <option value="maxGeneration">现存最高世代</option>
             <option value="meanEnergy">平均能量</option>
             <option value="meanSize">平均体型</option>
+            <option value="chasing">正在追逐</option>
+            <option value="fleeing">正在逃逸</option>
+            <option value="guarding">正在防御</option>
             <option value="meanSegments">平均体节数</option>
             <option value="meanLength">平均体长</option>
             <option value="meanSwim">平均实际游速</option>
@@ -206,7 +219,7 @@
         <h3>世界编年史</h3>
         <span id="event-count"></span>
         <button id="replay-world"><i data-icon="play"></i>历史回放</button>
-        <select id="event-filter" aria-label="事件类型"><option value="all">全部事件</option><option value="key">演化节点</option><option value="morph">体节变化</option><option value="lineage" id="end-option">谱系消失</option><option value="birth">出生</option><option value="death">死亡</option><option value="edit">人工干预</option></select>
+        <select id="event-filter" aria-label="事件类型"><option value="all">全部事件</option><option value="encounter">全部遭遇</option><option value="kill">捕食</option><option value="bite">咬击</option><option value="block">格挡</option><option value="key">演化节点</option><option value="morph">体节变化</option><option value="lineage" id="end-option">谱系消失</option><option value="birth">出生</option><option value="death">死亡</option><option value="edit">人工干预</option></select>
       </div>
       <div id="events"></div>
       <div class="pager"><button id="newer">上一页</button><span id="event-page"></span><button id="older">下一页</button></div>
@@ -238,6 +251,8 @@
               <select id="gene-choice" aria-label="直系演化性状">
                 <option value="segments">体节数</option>
                 <option value="length">体长</option>
+                <option value="jaw">颚力</option>
+                <option value="armor">护甲</option>
                 <option value="size">体型</option>
                 <option value="speed">基础频率</option>
                 <option value="sense">感知半径</option>
@@ -292,13 +307,35 @@
           </div>
         </div>
         <div id="network-view">
+          <div id="net-tabs">
+            <button id="central-tab" aria-pressed="true">中枢网络</button>
+            <button id="social-tab" aria-pressed="false"><i data-icon="radar"></i>邻居感知</button>
+          </div>
+          <div id="social-view" hidden>
+            <p class="empty" id="social-missing" hidden>该个体在升级前已死亡，没有邻居感知记录。</p>
+            <div id="social-content">
+              <div id="sense-summary"><b id="sense-title"></b><span id="sense-hardware"></span></div>
+              <div id="decisions"></div>
+              <div id="response-lab">
+                <div class="section-head"><b>亲子反应对照</b><select id="pose-choice" aria-label="邻居姿态">
+                  <option value="1">迎面张颚</option><option value="0">背向游离</option><option value="2">迎面防御</option>
+                </select></div>
+                <label>邻居方位<input type="range" min="-180" max="180" step="5" value="45" id="angle-choice" /><output id="angle-value"></output></label>
+                <div id="response-result"></div>
+                <p>双方等大、能量相同，邻居在感知半径一半处。固定自身能量为 50，食物与痛觉输入为零。对比的是神经输出，实际游动还受中枢和关节影响。</p>
+              </div>
+              <div class="section-head"><b id="synapse-title"></b><span id="sensor-note"></span></div>
+              <div id="synapses"></div>
+            </div>
+          </div>
+          <div id="central-view">
           <div class="net-head">
             <b id="net-title">循环神经网络</b><span id="net-backend"></span>
             <button id="experiment" title="对比不同食物方位和能量下的神经输出，WebGPU 不可用时自动改用 CPU"><i data-icon="chip"></i><span id="experiment-label">GPU 感知实验</span></button>
           </div>
           <div id="connections">
             <canvas id="brain-plot" aria-label="八个输入、六个循环神经元和两个动作输出，可选择神经元"></canvas>
-            <div class="net-key"><span>兴奋连接</span><span>抑制连接</span><small>线宽表示权重绝对值</small></div>
+            <div class="net-key"><span>兴奋连接</span><span>抑制连接</span><small>线宽表示权重大小，实时输出含邻居影响</small></div>
             <div id="neuron"></div>
           </div>
           <div id="experiment-view" hidden>
@@ -314,6 +351,7 @@
               <div class="heat-key"><span id="key-left"></span><i></i><span id="key-right"></span></div>
               <p id="trial-note"></p>
             </div>
+          </div>
           </div>
         </div>
       </div>

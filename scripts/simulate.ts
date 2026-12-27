@@ -5,7 +5,7 @@ import { MAX_ARCHIVE_BYTES, MAX_ARCHIVE_MIB, parseWorld, serializeWorld } from '
 import { createWorld, stepWorld, TICKS_PER_SECOND, type World } from '../src/sim/index.ts'
 import { SETTING_MAX } from '../src/sim/parameters.ts'
 import { configure, summarize } from '../src/sim/history.ts'
-import { csvRows } from '../src/sim/records.ts'
+import { csvRows, REPORTS } from '../src/sim/records.ts'
 import { advanceReplay, beginReplay, replayPlan, verifyReplay } from '../src/sim/replay.ts'
 
 function parameter(name: string, value: string, max: number, whole = false): number {
@@ -23,12 +23,13 @@ function load(path: string): World {
 }
 
 function sample(w: World) {
-  const { population, maxGeneration, meanEnergy, meanSize, meanSpeed, meanSense, meanSegments, meanLength, meanSwim, meanEffort } = summarize(w)
+  const { population, maxGeneration, meanEnergy, meanSize, meanSpeed, meanSense, meanSegments,
+    meanLength, meanSwim, meanEffort, chasing, fleeing, guarding } = summarize(w)
   return {
     seed: w.seed, tick: w.tick, ...w.settings, population, food: w.food.length,
     births: w.births, deaths: w.deaths,
     maxGeneration, meanEnergy, meanSize, meanRateGene: meanSpeed, meanSense,
-    meanSegments, meanLength, meanSwim, meanEffort, peakGeneration: w.history.peakGeneration,
+    meanSegments, meanLength, meanSwim, meanEffort, peakGeneration: w.history.peakGeneration, chasing, fleeing, guarding,
   }
 }
 
@@ -37,16 +38,17 @@ function main(): void {
   const { values } = parseArgs({
     options: {
       seed: string, load: string, steps: string, light: string, mutation: string, 'at-tick': string,
-      save: string, csv: string, lineage: string, events: string, history: string, weights: string, motion: string,
+      save: string, csv: string, lineage: string, events: string, history: string, weights: string, motion: string, social: string,
       help: { type: 'boolean', short: 'h' },
     },
   })
   if (values.help) {
     console.log(`npm run simulate -- [--seed N | --load FILE] [--steps N] [--light N] [--mutation N] [--save FILE] [--csv FILE]
-[--lineage FILE] [--events FILE] [--history FILE] [--weights FILE] [--motion FILE] [--at-tick N]
+[--lineage FILE] [--events FILE] [--history FILE] [--weights FILE] [--motion FILE] [--social FILE] [--at-tick N]
 --weights 导出 104 个中枢网络参数，--motion 按关节导出形态参数和 14 个运动神经参数。
---at-tick 从 --load 指定的 V0.3 记录回放到该步，之后可替换参数并继续，默认额外推进 0 步。
---lineage 导出族谱，--events 导出生灭及干预事件，--history 导出存档内的演化趋势。
+--social 按个体导出颚力、护甲、追逃与防御步数、命中与捕食记录、遭遇能量收支和社交网络权重。
+--at-tick 从 --load 指定的 V0.4 原生记录回放到该步，之后可替换参数并继续，默认额外推进 0 步。
+--lineage 导出族谱，--events 导出生灭、遭遇及干预事件，--history 导出存档内的演化趋势。
 默认种子为 42，向前推进 1800 步，每秒 ${TICKS_PER_SECOND} 步。光照范围为 0–2，变异强度范围为 0–3。
 可读取浏览器导出的 JSON 存档。输出文件必须为新文件。CSV 包含起点、每个模拟秒和终点的数据。`)
     return
@@ -69,7 +71,7 @@ function main(): void {
   if (values.mutation !== undefined) configure(w, { mutation: parameter('mutation', values.mutation, SETTING_MAX.mutation) })
 
   const outputs = new Set<string>()
-  for (const path of [values.save, values.csv, values.lineage, values.events, values.history, values.weights, values.motion]) {
+  for (const path of [values.save, values.csv, ...REPORTS.map(key => values[key])]) {
     if (path === undefined) continue
     const key = process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path)
     if (!path.trim() || existsSync(path) || outputs.has(key)) {
@@ -96,7 +98,7 @@ function main(): void {
     if (fd !== undefined) closeSync(fd)
   }
   if (values.save) writeFileSync(values.save, serializeWorld(w), { flag: 'wx' })
-  for (const report of ['lineage', 'events', 'history', 'weights', 'motion'] as const) {
+  for (const report of REPORTS) {
     const path = values[report]
     if (!path) continue
     const file = openSync(path, 'wx')

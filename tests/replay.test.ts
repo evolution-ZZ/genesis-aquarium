@@ -51,3 +51,32 @@ test('回放拒绝旧档或与历史不符的轨迹', () => {
   w.history.migrated = true
   assert.throws(() => replayPlan(w), /V0.1/)
 })
+
+test('遭遇回放从种子重演，分支不包含未来遭遇，终点核对行为时长和神经状态', () => {
+  const w = createWorld(42)
+  stepWorld(w, 4400)
+  const first = w.history.events.find(e => e.kind === 'bite' || e.kind === 'kill')!
+  assert.ok(first)
+  const plan = replayPlan(w)
+  const replay = beginReplay(plan)
+  advanceReplay(replay, plan, first.tick - 1)
+  verifyReplay(w, replay)
+  assert.ok(replay.history.events.every(e => e.tick < first.tick))
+  advanceReplay(replay, plan, first.tick)
+  verifyReplay(w, replay)
+  const event = replay.history.events.find(e => e.kind === first.kind && e.id === first.id && e.target === first.target)!
+  assert.ok(event)
+  event.gain = first.gain! + 1
+  assert.throws(() => verifyReplay(w, replay), /不符/)
+  event.gain = first.gain
+  advanceReplay(replay, plan, w.tick)
+  verifyReplay(w, replay)
+  assert.ok(serializeWorld(w) === serializeWorld(replay))
+  const c = replay.creatures[0]
+  const stats = replay.history.lives[c.id].combat!
+  stats.chaseTicks++
+  assert.throws(() => verifyReplay(w, replay), /不符/)
+  stats.chaseTicks--
+  c.social.pain = 1 - c.social.pain
+  assert.throws(() => verifyReplay(w, replay), /不符/)
+})

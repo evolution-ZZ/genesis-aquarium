@@ -1,9 +1,14 @@
 import type { Creature } from '../sim/index.ts'
 import { HEAD_LENGTH } from '../sim/morphology.ts'
+import { COOLDOWN } from '../sim/social.ts'
+import { jawReach, OPEN, SHIELD } from '../sim/encounters.ts'
 
 type Paint = CanvasRenderingContext2D
 type Color = string | CanvasGradient
-export type Specimen = Pick<Creature, 'id' | 'family' | 'genome'> & Partial<Pick<Creature, 'shape' | 'body'>>
+type Equipment = Pick<Creature['social'], 'genes'> &
+  Partial<Pick<Creature['social'], 'bite' | 'guard' | 'pain' | 'cooldown'>>
+export type Specimen = Pick<Creature, 'id' | 'family' | 'genome'> &
+  Partial<Pick<Creature, 'shape' | 'body'>> & { social?: Equipment }
 
 // Colour is a lineage tag. The widths, lengths, number of plates, actuated
 // cables and all rotations come from the phenotype and the current joints.
@@ -160,14 +165,86 @@ function plate(c: Paint, p: Ink, length: number, depth: number, left: number, ri
   }
 }
 
-function head(c: Paint, p: Ink, r: number, pulse: number, high: boolean) {
+// The collar and shield follow each plate in its own joint frame. Leave the
+// centreline clear so contractions are still visible when the guard is up.
+function scutes(c: Paint, p: Ink, length: number, depth: number, armor: number, guard: number, high: boolean) {
+  const x = -length
+  const rise = armor * 1.85 + guard * 1.6
+  for (const s of [-1, 1]) {
+    const h = depth * s, rim = (depth + rise) * s
+    if (high || armor > .58) {
+      poly(c, '#0b2138', 0, h * .38, x * .37, rim, x * .93, rim * .82, x * .82, h * .43)
+      trace(c, p.color, .22 + .4 * armor, 0, h * .38, x * .37, rim, x * .93, rim * .82)
+      if (high) trace(c, p.edge, .23, x * .43, rim * .9, x * .7, rim * .82)
+    }
+    if (guard > .08) {
+      const y = rim + s * (1 + 2 * guard)
+      c.save()
+      c.globalAlpha *= guard
+      poly(c, '#41c4ff38', x * .08, h * .42, x * .3, y, x * .87, y * .92, x, h * .43)
+      trace(c, '#82e4ff', .25 + .95 * guard, x * .08, y * .75, x * .3, y, x * .87, y * .92)
+      c.restore()
+    }
+  }
+}
+
+function mandibles(c: Paint, p: Ink, r: number, social: Equipment, high: boolean) {
+  const jaw = social.genes.jaw
+  const drive = social.bite ?? 0
+  const recovery = (social.cooldown ?? 0) / COOLDOWN
+  const open = Math.max(0, 1 - recovery * 1.7) * drive
+  const edge = drive >= OPEN || recovery > .34 ? '#ff9871' : p.edge
+  const reach = jawReach(jaw)
+  // Two tapered ceramic pincers pivot about the cheek bearings. Their tips
+  // close during cooldown, even when the network keeps requesting a bite.
+  for (const side of [-1, 1]) {
+    const base = r * .57 * side
+    const tip = .52 * side
+    const blade = (1.3 + 1.45 * jaw) * side
+    const mid = reach - 2.4
+    c.save()
+    c.translate(4.6, base)
+    c.rotate(side * open * .43)
+    c.translate(-4.6, -base)
+    poly(c, '#0c2038', 4.6, base, mid, blade, reach, tip, mid - .5, blade * .48, 5, base * .52)
+    trace(c, edge, .44 + jaw * .48, 4.6, base, mid, blade, reach, tip)
+    if (high) {
+      trace(c, p.color, .43, 5.3, base * .8, mid - .5, blade * .6, reach - .35, tip)
+      oval(c, 4.6, base, .93, .93, '#071828')
+      stroke(c, edge, .32)
+      oval(c, 4.6, base, .36, .36, p.edge)
+    }
+    c.restore()
+  }
+  if (recovery > .58) {
+    trace(c, '#ff653e', 1.7, reach - 1, 0, reach + .95, 0)
+    oval(c, reach, 0, .7, .7, '#fffadb')
+    // Brief contact sparks. Drive alone never produces a hit effect.
+    const age = 1 - recovery
+    c.save()
+    c.globalAlpha *= 1 - age * 2.3
+    for (const side of [-1, 1]) {
+      trace(c, '#ffb178', 1.05, reach + age * 4, side * (2 + 13 * age),
+        reach + 1 + age * 4, side * (4 + 17 * age))
+      if (high) trace(c, '#ffe0bf', .6, reach + 2 + age * 10, side * (1 + age * 4),
+        reach + 4 + age * 12, side * (1.7 + age * 5))
+    }
+    c.restore()
+  }
+}
+
+function head(c: Paint, p: Ink, r: number, pulse: number, high: boolean, social?: Equipment) {
+  const armor = social?.genes.armor ?? 0
+  const guard = social?.guard ?? 0
   const shell = fill(c, 0, -r, 0, r, p.edge, p.color, p.dark, '#0b1930', p.dark, p.edge)
   for (const s of [-1, 1]) {
     const h = s * r
-    poly(c, p.color + '84', 4, h * .34, 0, h * 1.08, -9.7, h * 1.46, -6.5, h * .43)
-    trace(c, p.edge, .46, 3.5, h * .43, 0, h * 1.08, -9.7, h * 1.46)
-    trace(c, p.color, .53, 4, .48 * h, 8.5, .7 * h, 11.5, h * .89)
-    oval(c, 11.5, h * .89, .59, .59, p.edge)
+    const collar = h * (social ? 1.16 + armor * .34 : 1.46)
+    poly(c, p.color + '84', 4, h * .34, 0, h * 1.08, -9.7, collar, -6.5, h * .43)
+    trace(c, p.edge, .46 + armor * .3, 3.5, h * .43, 0, h * 1.08, -9.7, collar)
+    const sensor = h * (social ? 1.12 : .89)
+    trace(c, p.color, .53, 4, .48 * h, 8.5, .79 * sensor, 11.5, sensor)
+    oval(c, 11.5, sensor, .59, .59, p.edge)
   }
   poly(c, shell, 9.4, 0, 5.5, -.74 * r, .1, -1.05 * r, -6.7, -.83 * r,
     -8, -.38 * r, -6, 0, -8, .38 * r, -6.7, .83 * r, .1, 1.05 * r, 5.5, .74 * r)
@@ -192,6 +269,18 @@ function head(c: Paint, p: Ink, r: number, pulse: number, high: boolean) {
     c.arc(.1, 0, Math.min(3.5, r * .5) + .75, pulse * 2, pulse * 2 + 3.9)
     stroke(c, p.edge + 'c9', .22)
   }
+  if (social) mandibles(c, p, r, social, high)
+  if (guard >= SHIELD) {
+    c.save()
+    c.globalAlpha *= guard
+    for (const offset of [-1.25, -.41, .43]) {
+      c.beginPath()
+      c.ellipse(-1, 0, 14.4 + guard, r * 1.22 + 3.5, 0, offset, offset + .8)
+      stroke(c, '#3cafff66', 2.9)
+      stroke(c, '#b2f6ff', 1.1)
+    }
+    c.restore()
+  }
 }
 
 export function drawCreature(c: Paint, a: Specimen, _seconds: number, scale: number, selected = -1) {
@@ -213,6 +302,8 @@ export function drawCreature(c: Paint, a: Specimen, _seconds: number, scale: num
     return
   }
   const pose = poseOf(a)
+  const armor = a.social?.genes.armor ?? 0
+  const guard = a.social?.guard ?? 0
   for (let i = pose.length - 1; i >= 0; i--) {
     const { x, y, angle } = pose[i]
     const link = shape.links[i]
@@ -222,10 +313,22 @@ export function drawCreature(c: Paint, a: Specimen, _seconds: number, scale: num
     c.rotate(angle)
     const tail = i === pose.length - 1
     if (tail || link.fin >= 1.9) vane(c, p, link.length, link.depth, link.fin, tail, joint?.rate ?? 0, high)
+    if (armor > .24 || guard > .08) scutes(c, p, link.length, link.depth, armor, guard, high)
     plate(c, p, link.length, link.depth, joint?.left ?? 0, joint?.right ?? 0, high)
     c.restore()
   }
-  head(c, p, shape.crown, pulse, high)
+  head(c, p, shape.crown, pulse, high, a.social)
+  const pain = a.social?.pain ?? 0
+  if (pain > .02) {
+    c.save()
+    c.globalAlpha *= Math.sqrt(pain)
+    for (const s of [-1, 1]) {
+      const r = s * shape.crown
+      trace(c, '#ff344f', 1.8, -7.5, r * 1.25, -3.4, r * .58, -2.1, r * .75, 1, r * .28)
+      trace(c, '#fff3e9', .56, -6.9, r * 1.12, -3.4, r * .58, -2.1, r * .75, 1, r * .28)
+    }
+    c.restore()
+  }
   if (pose[selected]) {
     const j = pose[selected]
     c.beginPath()
@@ -240,7 +343,7 @@ export function drawPortrait(c: Paint, animal: Specimen) {
   c.clearRect(0, 0, width, height)
   const pose = poseOf(animal)
   const xs = [0, ...pose.map(j => j.endX)], ys = [0, ...pose.map(j => j.endY)]
-  const left = Math.min(...xs) - 17, right = Math.max(...xs) + 14
+  const left = Math.min(...xs) - 17, right = Math.max(...xs) + 17
   const top = Math.min(...ys) - 15, bottom = Math.max(...ys) + 15
   const zoom = Math.min(width / (right - left), height / (bottom - top), 3.6)
   c.save()
